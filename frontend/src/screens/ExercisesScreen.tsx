@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ExerciseBreakdownChart } from "../components/ExerciseBreakdownChart";
+import { ImageViewerModal } from "../components/ImageViewerModal";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { useTheme } from "../context/ThemeContext";
 import type { MainStackParamList } from "../navigation/types";
@@ -35,6 +36,11 @@ export function ExercisesScreen() {
   const [selectedGroup, setSelectedGroup] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [viewer, setViewer] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -275,7 +281,18 @@ export function ExercisesScreen() {
                         contentContainerStyle={{ gap: 8 }}
                       >
                         {ex.images.map((url, idx) => (
-                          <View key={url} className="relative">
+                          <TouchableOpacity
+                            key={`${ex.id}-${idx}`}
+                            activeOpacity={0.9}
+                            onPress={() =>
+                              setViewer({
+                                images: ex.images,
+                                index: idx,
+                                title: ex.name,
+                              })
+                            }
+                            className="relative"
+                          >
                             <Image
                               source={{ uri: url }}
                               className="h-28 w-28 rounded-2xl"
@@ -286,7 +303,7 @@ export function ExercisesScreen() {
                                 {idx + 1}/{ex.images.length}
                               </Text>
                             </View>
-                          </View>
+                          </TouchableOpacity>
                         ))}
                       </ScrollView>
                     ) : null}
@@ -297,6 +314,14 @@ export function ExercisesScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ImageViewerModal
+        visible={Boolean(viewer)}
+        images={viewer?.images || []}
+        initialIndex={viewer?.index || 0}
+        title={viewer?.title}
+        onClose={() => setViewer(null)}
+      />
     </SafeAreaView>
   );
 }

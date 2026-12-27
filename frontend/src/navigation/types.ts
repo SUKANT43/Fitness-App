@@ -19,4 +19,5 @@ export type MainStackParamList = {
   ExerciseForm: { exercise?: Exercise } | undefined;
   CreateChallenge: undefined;
   ChallengeDetail: { challengeId: string };
+  NutritionDetail: { date?: string } | undefined;
 };

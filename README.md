@@ -43,7 +43,8 @@
 - Attach **0 to 5 images per exercise** (Gallery or Camera) stored on Cloudinary in `web` mode or on-device in `local` mode.
 - Interactive **Exercise Type Chart** and dynamic **group-by filter chips** built from your created exercises, with full **CRUD**.
 
-### Challenges & Calendar Tracking
+### Challenges, Home Combo Box & Timeline Player
+- **Home Active Challenge Combo Box**: switch which challenge drives the entire Home dashboard (hero banner, attendance tiles, Progress Timeline Player, Completion Ring, and Weight Progress chart), persisted across restarts.
 - Create named challenges using an interactive **Calendar Range Picker** (`startDate → endDate`), accent color, workout kind, starting weight, and **aimed weight**.
 - Color-coded **Attendance Calendar**:
   - **Present** (Emerald)
@@ -52,11 +53,20 @@
   - **Unlogged** (Neutral)
 - **Challenge Completion Ring & Aimed Weight Progress Bar** (SVG radial chart with Present / Absent / Rest / Remaining counts and streak badge).
 - **Aimed vs. Daily Weight Trend Chart** (SVG line + gradient area chart with dashed target line and live goal delta).
+- **Progress Timeline Player** (Challenges & their daily log photos only, available on both **Home** and **Challenge Detail** in `web` & `local` modes):
+  - Ordered strictly by each photo's exact `addedAt` date & time
+  - **Play / Pause**, **Prev / Next**, touch-draggable **Slider scrubber**
+  - Speed control from **`0.1×` to `10×`** (`0.1×`, `0.5×`, `1×`, `2×`…`10×`)
+  - Live frame metadata (`Added <Date • Time>`, log date, status badge, weight, note)
+
+### Image Viewer (Native Pinch-In / Pinch-Out Zoom)
+- Tap **any** photo across Exercises, Nutrition/Recipes, multi-image pickers, or the Challenge Timeline Player to open a full-screen zoom viewer.
+- Powered by **`react-native-gesture-handler`** + **`react-native-reanimated`** (`GestureHandlerRootView` inside `<Modal>`) for smooth 60fps two-finger **pinch-in & pinch-out**, single-finger **pan** while zoomed, **double-tap zoom** (`1× ↔ 2.5×`), and **`+` / `−` / `%` reset** controls (`100%–400%`) on **Android, iOS, and Web**.
 
 ### Daily Logs (Full CRUD + Multi-Photo + Live Nutrition)
-- Log **Present / Absent / Rest**, daily **weight**, notes, and **0 to 4 daily progress photos** per day.
+- Log **Present / Absent / Rest**, daily **weight**, notes, and **0 to 4 daily progress photos** per day (each stamped with exact `addedAt` DateTime).
 - Dynamic **Workout Focus** chips (`Chest`, `Abs`, `Biceps`, etc.) and **multi-select group filter** for **Exercises Done** (including **Select all shown / Clear shown**).
-- Automatically displays that exact date's **Daily Nutrition summary** (total calories, protein, fiber, and meal names) pulled straight from your Nutrition logs — with a one-tap jump to edit that date in Nutrition.
+- Automatically displays that exact date's **Daily Nutrition summary** (total calories, protein, fiber, and meal names) pulled straight from your Nutrition logs — with a stack-pushed **+ Log Food / Edit in Nutrition** screen (`NutritionDetail`) so pressing Back returns directly to that Challenge's Daily Log.
 - Full **Create / Read / Update / Delete** for daily logs.
 
 ### Nutrition & Constant Saved Recipes Library
@@ -68,7 +78,8 @@
 
 ### Theme, Security & Auth
 - **Light & Dark Theme** powered by NativeWind v4 (Tailwind CSS), persisted across restarts with a quick toggle on auth, dashboard, and profile screens.
-- **Separate Device App Lock & Fingerprint**: optional PIN/password (SHA-256 hashed via `expo-crypto`) + **Fingerprint / Face ID** (`expo-local-authentication`) stored strictly in isolated device storage (`expo-secure-store`) — completely separate from login auth and never sent to the server. Auto-locks on launch and when returning from the background.
+- **Separate Device App Lock & Fingerprint**: optional PIN/password (SHA-256 hashed via `expo-crypto`) + **Fingerprint / Face ID** (`expo-local-authentication`) stored strictly in isolated device storage (`expo-secure-store`) — completely separate from login auth and never sent to the server. Rendered as a non-destructive overlay so locking never wipes navigation, forms, or picked images, and temporarily suppressed while OS Gallery/Camera/biometric prompts are open.
+- **Stack / Linked-List Back Navigation**: `backBehavior="history"` on bottom tabs and stack-pushed `NutritionDetail` route so Back returns naturally through your navigation history.
 - **Full Email OTP Flows** (`web` mode via **Nodemailer**):
   - **Create Account** with confirm password + 6-digit email OTP verification (`PendingRegistration` TTL collection).
   - **Forgot Password** with 6-digit email OTP reset.
@@ -110,7 +121,7 @@ flowchart LR
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React Native `0.88`, Expo SDK `58`, TypeScript `strict`, NativeWind v4 (Tailwind CSS), React Navigation, `react-native-svg`, `expo-linear-gradient`, `expo-image-picker`, `expo-sqlite`, `expo-secure-store`, `expo-local-authentication`, `expo-crypto`, Axios |
+| **Frontend** | React Native `0.88`, Expo SDK `58`, TypeScript `strict`, NativeWind v4 (Tailwind CSS), React Navigation, `react-native-gesture-handler`, `react-native-reanimated`, `react-native-svg`, `expo-linear-gradient`, `expo-image-picker`, `expo-sqlite`, `expo-secure-store`, `expo-local-authentication`, `expo-crypto`, Axios |
 | **Backend** | Express `5`, TypeScript `strict`, Mongoose (`MongoDB`), Nodemailer (`SMTP`), Cloudinary, Multer, JWT, `bcryptjs`, Zod, Helmet, CORS, Morgan, `tsx` |
 
 ---
@@ -140,11 +151,11 @@ Fitness-App/
 ├── frontend/                           # React Native (Expo SDK 58) + TypeScript
 │   ├── assets/                         # icon.png, android-icon-foreground.png, splash-icon.png, favicon.png
 │   ├── src/
-│   │   ├── components/                 # Charts, calendars, multi-image picker, form primitives
+│   │   ├── components/                 # Charts, calendars, ImageViewerModal, PhotoTimelinePlayer, multi-image picker
 │   │   ├── constants/                  # env (web/local flag), fitness presets
 │   │   ├── context/                    # ThemeContext, AuthContext, AppLockContext
 │   │   ├── local/                      # SQLite schema & local repositories (db, auth, exercise, challenge, food)
-│   │   ├── navigation/                 # RootNavigator & typed param lists
+│   │   ├── navigation/                 # RootNavigator (stack + history tabs) & typed param lists
 │   │   ├── screens/                    # Auth, AppLock, Dashboard, Exercises, Challenges, Nutrition, Profile
 │   │   ├── services/                   # Dual-mode routers (Express API or SQLite)
 │   │   ├── types/                      # Shared TypeScript interfaces
@@ -256,18 +267,25 @@ npx eas-cli build --platform android --profile web-apk
 
 When it finishes, EAS gives you a **direct `.apk` download link** (and QR code) so you can download it and send/install it on your phone.
 
-### Option B: Local Gradle Build (requires JDK 17 + Android SDK)
+### Option B: Local Gradle Build on Windows
 
 ```powershell
-cd frontend
-npx expo prebuild --platform android
+cd C:\Users\ilakiya\Desktop\Fitness-App\Fitness-App\frontend
+$env:EXPO_PUBLIC_DATA_MODE = "local"
+npx expo prebuild --platform android --no-install --clean
+
 cd android
-.\gradlew assembleRelease
+$env:JAVA_HOME = "C:\Program Files\Android\openjdk\jdk-21.0.8"
+$env:ANDROID_HOME = "C:\Users\ilakiya\AppData\Local\Android\Sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+.\gradlew.bat assembleRelease --no-daemon
+
+Copy-Item -Force "app\build\outputs\apk\release\app-release.apk" "C:\Users\ilakiya\Desktop\Project-Build\PulseFit-local.apk"
 ```
 
 Output path:
 ```text
-frontend/android/app/build/outputs/apk/release/app-release.apk
+C:\Users\ilakiya\Desktop\Project-Build\PulseFit-local.apk
 ```
 
 ---

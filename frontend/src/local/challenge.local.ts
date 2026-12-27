@@ -1,5 +1,11 @@
 import type { ChallengePayload, DailyLogPayload } from "../services/challenge.service";
-import type { AttendanceStatus, Challenge, ChallengeStats, DailyLog } from "../types";
+import type {
+  AttendanceStatus,
+  Challenge,
+  ChallengeStats,
+  DailyLog,
+  DailyLogPhotoItem,
+} from "../types";
 import { diffDaysInclusive } from "../utils/date";
 import {
   generateLocalId,
@@ -40,7 +46,35 @@ interface DailyLogRow {
   updatedAt: string;
 }
 
+/** Backwards-compatible parser supporting both legacy string[] and { url, addedAt }[] */
+function parsePhotoItems(raw: string | null | undefined, fallbackIso: string): DailyLogPhotoItem[] {
+  const parsed = safeJsonParse<unknown[]>(raw, []);
+  const items: DailyLogPhotoItem[] = [];
+  for (const entry of parsed) {
+    if (typeof entry === "string" && entry) {
+      items.push({ url: entry, addedAt: fallbackIso });
+    } else if (
+      entry &&
+      typeof entry === "object" &&
+      "url" in entry &&
+      typeof (entry as { url?: unknown }).url === "string"
+    ) {
+      const obj = entry as { url: string; addedAt?: unknown };
+      if (obj.url) {
+        items.push({
+          url: obj.url,
+          addedAt:
+            typeof obj.addedAt === "string" && obj.addedAt ? obj.addedAt : fallbackIso,
+        });
+      }
+    }
+  }
+  return items;
+}
+
 function mapLog(row: DailyLogRow): DailyLog {
+  const fallbackIso = row.updatedAt || row.createdAt || new Date().toISOString();
+  const photoItems = parsePhotoItems(row.photosJson, fallbackIso);
   return {
     id: row.id,
     challengeId: row.challengeId,
@@ -50,7 +84,8 @@ function mapLog(row: DailyLogRow): DailyLog {
     muscleGroups: safeJsonParse<string[]>(row.muscleGroupsJson, []),
     exerciseIds: safeJsonParse<string[]>(row.exerciseIdsJson, []),
     weight: row.weight !== null && row.weight !== undefined ? Number(row.weight) : null,
-    photos: safeJsonParse<string[]>(row.photosJson, []),
+    photos: photoItems.map((p) => p.url),
+    photoItems,
     note: row.note || "",
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -90,17 +125,24 @@ function computeStats(challenge: ChallengeRow, logs: DailyLog[]): ChallengeStats
       ? weightPoints[weightPoints.length - 1].weight
       : challenge.startWeight;
 
-  const photoGallery = sorted.flatMap((log) =>
-    log.photos.map((url, idx) => ({
-      id: `${log.id}-${idx}`,
-      date: log.date,
-      photoUrl: url,
-      status: log.status,
-      weight: log.weight,
-      workoutKind: log.workoutKind,
-      note: log.note,
-    }))
-  );
+  const photoGallery = sorted
+    .flatMap((log) => {
+      const items =
+        log.photoItems && log.photoItems.length > 0
+          ? log.photoItems
+          : log.photos.map((url) => ({ url, addedAt: log.updatedAt || log.createdAt }));
+      return items.map((item, idx) => ({
+        id: `${log.id}-${idx}`,
+        date: log.date,
+        photoUrl: item.url,
+        addedAt: item.addedAt,
+        status: log.status,
+        weight: log.weight,
+        workoutKind: log.workoutKind,
+        note: log.note,
+      }));
+    })
+    .sort((a, b) => new Date(a.addedAt).getTime() - new Date(b.addedAt).getTime());
 
   const loggedDays = logs.length;
   return {
@@ -275,14 +317,24 @@ export async function localSaveDailyLog(
   );
   const now = new Date().toISOString();
 
-  const kept =
-    payload.keepPhotoUrls !== undefined
-      ? payload.keepPhotoUrls
-      : existing
-      ? safeJsonParse<string[]>(existing.photosJson, [])
-      : [];
-  const added = (payload.newPhotos || []).map((p) => p.uri);
-  const nextPhotos = [...kept, ...added].slice(0, 4);
+  const existingItems = existing
+    ? parsePhotoItems(existing.photosJson, existing.updatedAt || existing.createdAt)
+    : [];
+
+  let keptItems: DailyLogPhotoItem[];
+  if (payload.keepPhotoUrls !== undefined) {
+    const keepSet = new Set(payload.keepPhotoUrls);
+    keptItems = existingItems.filter((item) => keepSet.has(item.url));
+  } else {
+    keptItems = existingItems;
+  }
+
+  const addedItems: DailyLogPhotoItem[] = (payload.newPhotos || []).map((p, idx) => ({
+    url: p.uri,
+    // Keep strictly ordered timestamps if multiple photos are added together
+    addedAt: new Date(Date.now() + idx).toISOString(),
+  }));
+  const nextPhotoItems = [...keptItems, ...addedItems].slice(0, 4);
 
   if (!existing) {
     const id = generateLocalId("log");
@@ -299,7 +351,7 @@ export async function localSaveDailyLog(
         JSON.stringify(payload.muscleGroups || []),
         JSON.stringify(payload.exerciseIds || []),
         payload.weight ?? null,
-        JSON.stringify(nextPhotos),
+        JSON.stringify(nextPhotoItems),
         payload.note || "",
         now,
         now,
@@ -326,7 +378,7 @@ export async function localSaveDailyLog(
         ? JSON.stringify(payload.exerciseIds)
         : existing.exerciseIdsJson,
       payload.weight !== undefined ? payload.weight : existing.weight,
-      JSON.stringify(nextPhotos),
+      JSON.stringify(nextPhotoItems),
       payload.note ?? existing.note,
       now,
       existing.id,

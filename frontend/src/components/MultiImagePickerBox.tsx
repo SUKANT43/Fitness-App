@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState } from "react";
 import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useTheme } from "../context/ThemeContext";
 import type { PickedImage } from "../types";
 import { pickImageFromCamera, pickImageFromLibrary } from "../utils/image";
+import { ImageViewerModal } from "./ImageViewerModal";
 
 interface MultiImagePickerBoxProps {
   label?: string;
@@ -25,6 +26,8 @@ export function MultiImagePickerBox({
   onRemoveNew,
 }: MultiImagePickerBoxProps) {
   const { colors } = useTheme();
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const allPreviewUrls = [...existingUrls, ...newImages.map((img) => img.uri)];
   const total = existingUrls.length + newImages.length;
   const remaining = Math.max(0, maxImages - total);
 
@@ -69,7 +72,9 @@ export function MultiImagePickerBox({
       >
         {existingUrls.map((url, idx) => (
           <View key={url} className="relative h-28 w-24 overflow-hidden rounded-2xl border" style={{ borderColor: colors.border }}>
-            <Image source={{ uri: url }} className="h-full w-full" resizeMode="cover" />
+            <TouchableOpacity activeOpacity={0.9} onPress={() => setViewerIndex(idx)} className="h-full w-full">
+              <Image source={{ uri: url }} className="h-full w-full" resizeMode="cover" />
+            </TouchableOpacity>
             <View className="absolute bottom-1.5 left-1.5 rounded-full bg-black/65 px-2 py-0.5">
               <Text className="text-[10px] font-bold text-white">#{idx + 1}</Text>
             </View>
@@ -88,7 +93,13 @@ export function MultiImagePickerBox({
             className="relative h-28 w-24 overflow-hidden rounded-2xl border"
             style={{ borderColor: colors.primary }}
           >
-            <Image source={{ uri: img.uri }} className="h-full w-full" resizeMode="cover" />
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => setViewerIndex(existingUrls.length + idx)}
+              className="h-full w-full"
+            >
+              <Image source={{ uri: img.uri }} className="h-full w-full" resizeMode="cover" />
+            </TouchableOpacity>
             <View className="absolute bottom-1.5 left-1.5 rounded-full bg-emerald-600/85 px-2 py-0.5">
               <Text className="text-[10px] font-bold text-white">
                 #{existingUrls.length + idx + 1}
@@ -133,6 +144,14 @@ export function MultiImagePickerBox({
           </View>
         ) : null}
       </ScrollView>
+
+      <ImageViewerModal
+        visible={viewerIndex !== null}
+        images={allPreviewUrls}
+        initialIndex={viewerIndex ?? 0}
+        title={label}
+        onClose={() => setViewerIndex(null)}
+      />
     </View>
   );
 }

@@ -21,6 +21,7 @@ import { ChallengeCalendar } from "../components/ChallengeCalendar";
 import { ChallengeCompletionChart } from "../components/ChallengeCompletionChart";
 import { Input } from "../components/Input";
 import { MultiImagePickerBox } from "../components/MultiImagePickerBox";
+import { PhotoTimelinePlayer } from "../components/PhotoTimelinePlayer";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { StatusSelector } from "../components/StatusSelector";
 import { WeightChart } from "../components/WeightChart";
@@ -46,7 +47,7 @@ import type {
   FoodTotals,
   PickedImage,
 } from "../types";
-import { formatFullDate, formatShortDate, getTodayString } from "../utils/date";
+import { formatDateTime, formatFullDate, formatShortDate, getTodayString } from "../utils/date";
 
 type Props = NativeStackScreenProps<MainStackParamList, "ChallengeDetail">;
 
@@ -75,6 +76,8 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
   const [newPhotos, setNewPhotos] = useState<PickedImage[]>([]);
   const [savingLog, setSavingLog] = useState(false);
   const [deletingLog, setDeletingLog] = useState(false);
+  const [timelineVisible, setTimelineVisible] = useState(false);
+  const [timelineIndex, setTimelineIndex] = useState(0);
   const [dayFoods, setDayFoods] = useState<FoodLog[]>([]);
   const [dayFoodTotals, setDayFoodTotals] = useState<FoodTotals>({
     calories: 0,
@@ -437,12 +440,7 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
                 </View>
                 <TouchableOpacity
                   onPress={() =>
-                    (navigation as unknown as {
-                      navigate: (screen: string, params?: unknown) => void;
-                    }).navigate("Tabs", {
-                      screen: "Nutrition",
-                      params: { date: selectedDate },
-                    })
+                    navigation.push("NutritionDetail", { date: selectedDate })
                   }
                   className="rounded-full px-2.5 py-1"
                   style={{ backgroundColor: "#10b98122" }}
@@ -683,22 +681,43 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
             />
           </Card>
 
-          {/* Daily Photo Timeline */}
+          {/* Daily Photo Timeline (Play / Pause / Slider by photo adding dateTime) */}
           {challenge.stats.photoGallery.length > 0 ? (
             <Card className="gap-3">
-              <Text className="text-base font-bold" style={{ color: colors.text }}>
-                Daily Progress Photos ({challenge.stats.photoGallery.length})
-              </Text>
+              <View className="flex-row items-center justify-between">
+                <View>
+                  <Text className="text-base font-bold" style={{ color: colors.text }}>
+                    Daily Progress Photos ({challenge.stats.photoGallery.length})
+                  </Text>
+                  <Text className="text-[11px]" style={{ color: colors.textMuted }}>
+                    Tap any photo or Play for transformation slider
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    setTimelineIndex(0);
+                    setTimelineVisible(true);
+                  }}
+                  activeOpacity={0.85}
+                  className="flex-row items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5"
+                >
+                  <Ionicons name="play" size={13} color="#ffffff" />
+                  <Text className="text-xs font-bold text-white">Play</Text>
+                </TouchableOpacity>
+              </View>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: 12 }}
               >
-                {challenge.stats.photoGallery.map((item) => (
+                {challenge.stats.photoGallery.map((item, idx) => (
                   <TouchableOpacity
                     key={item.id}
                     activeOpacity={0.85}
-                    onPress={() => handleSelectDate(item.date)}
+                    onPress={() => {
+                      setTimelineIndex(idx);
+                      setTimelineVisible(true);
+                    }}
                     className="w-32 gap-1.5"
                   >
                     <Image
@@ -718,7 +737,9 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
                     </View>
                     <Text className="text-[10px]" style={{ color: colors.textMuted }} numberOfLines={1}>
                       {STATUS_META[item.status].label}
-                      {item.workoutKind ? ` • ${item.workoutKind}` : ""}
+                    </Text>
+                    <Text className="text-[9px]" style={{ color: colors.textSubtle }} numberOfLines={1}>
+                      {formatDateTime(item.addedAt)}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -727,6 +748,15 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <PhotoTimelinePlayer
+        visible={timelineVisible}
+        items={challenge.stats.photoGallery}
+        initialIndex={timelineIndex}
+        challengeName={challenge.name}
+        unit={unit}
+        onClose={() => setTimelineVisible(false)}
+      />
     </SafeAreaView>
   );
 }

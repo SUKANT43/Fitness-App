@@ -53,6 +53,11 @@ function parseStringArray(raw: string | string[] | undefined): string[] {
 }
 
 function serializeLog(log: IDailyLog) {
+  const fallbackTime = (log.updatedAt || log.createdAt || new Date()).toISOString();
+  const photoItems = (log.photos || []).map((p) => ({
+    url: p.url,
+    addedAt: p.addedAt ? new Date(p.addedAt).toISOString() : fallbackTime,
+  }));
   return {
     id: log._id.toString(),
     challengeId: log.challengeId.toString(),
@@ -62,7 +67,8 @@ function serializeLog(log: IDailyLog) {
     muscleGroups: log.muscleGroups || [],
     exerciseIds: log.exerciseIds.map((id) => id.toString()),
     weight: log.weight,
-    photos: (log.photos || []).map((p) => p.url),
+    photos: photoItems.map((p) => p.url),
+    photoItems,
     note: log.note,
     createdAt: log.createdAt,
     updatedAt: log.updatedAt,
@@ -146,9 +152,14 @@ export async function upsertDailyLog(
     }
 
     const folder = `daily-logs/${req.userId}/${challenge._id.toString()}`;
-    for (const file of files) {
-      const uploaded = await uploadImageBuffer(file.buffer, folder);
-      nextPhotos.push({ url: uploaded.url, publicId: uploaded.publicId });
+    const baseTime = Date.now();
+    for (let i = 0; i < files.length; i += 1) {
+      const uploaded = await uploadImageBuffer(files[i].buffer, folder);
+      nextPhotos.push({
+        url: uploaded.url,
+        publicId: uploaded.publicId,
+        addedAt: new Date(baseTime + i),
+      });
     }
 
     if (!log) {

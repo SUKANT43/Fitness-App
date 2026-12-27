@@ -1,7 +1,8 @@
 import "./global.css";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppLockProvider, useAppLock } from "./src/context/AppLockContext";
 import { AuthProvider } from "./src/context/AuthContext";
@@ -26,23 +27,31 @@ function AppShell() {
   }
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <StatusBar style={isDark ? "light" : "dark"} />
-      {isLocked ? <AppLockScreen /> : <RootNavigator />}
-    </>
+      {/* Keep RootNavigator mounted so locking never wipes navigation, forms, or picked images */}
+      <RootNavigator />
+      {isLocked ? (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]}>
+          <AppLockScreen />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <AppLockProvider>
-          <AuthProvider>
-            <AppShell />
-          </AuthProvider>
-        </AppLockProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <AppLockProvider>
+            <AuthProvider>
+              <AppShell />
+            </AuthProvider>
+          </AppLockProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

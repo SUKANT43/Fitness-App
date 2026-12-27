@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -21,12 +20,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Input } from "../components/Input";
+import { ImageViewerModal } from "../components/ImageViewerModal";
 import { MultiImagePickerBox } from "../components/MultiImagePickerBox";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { MEAL_TYPES } from "../constants/fitness";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import type { MainTabParamList } from "../navigation/types";
 import { getApiErrorMessage } from "../services/api";
 import { updateProfileRequest } from "../services/auth.service";
 import {
@@ -89,13 +88,24 @@ function MacroBar({
   );
 }
 
-type Props = BottomTabScreenProps<MainTabParamList, "Nutrition">;
+type NutritionRouteParams = { date?: string } | undefined;
+type Props = {
+  navigation: {
+    goBack: () => void;
+    canGoBack: () => boolean;
+  };
+  route: {
+    name: string;
+    params?: NutritionRouteParams;
+  };
+};
 type ActiveTab = "daily" | "recipes";
 type FormTarget = "food" | "recipe";
 
-export function NutritionScreen({ route }: Props) {
+export function NutritionScreen({ navigation, route }: Props) {
   const { user, setUser } = useAuth();
   const { colors } = useTheme();
+  const isPushedStack = route.name === "NutritionDetail";
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("daily");
   const [date, setDate] = useState(route.params?.date || getTodayString());
@@ -144,6 +154,11 @@ export function NutritionScreen({ route }: Props) {
   const [goalProt, setGoalProt] = useState(String(user?.dailyProteinGoal ?? 120));
   const [goalFiber, setGoalFiber] = useState(String(user?.dailyFiberGoal ?? 30));
   const [savingGoals, setSavingGoals] = useState(false);
+  const [viewer, setViewer] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
 
   useEffect(() => {
     if (route.params?.date) {
@@ -445,6 +460,8 @@ export function NutritionScreen({ route }: Props) {
         <ScreenHeader
           title="Nutrition"
           subtitle="Daily logs & reusable recipe library"
+          showBack={isPushedStack && navigation.canGoBack()}
+          onBack={() => navigation.goBack()}
           rightSlot={
             <TouchableOpacity
               onPress={activeTab === "recipes" ? openAddRecipeModal : openAddFoodModal}
@@ -711,14 +728,21 @@ export function NutritionScreen({ route }: Props) {
                       {item.images && item.images.length > 0 ? (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                           {item.images.map((url, idx) => (
-                            <View key={`${item.id}-${idx}`} className="relative">
+                            <TouchableOpacity
+                              key={`${item.id}-${idx}`}
+                              activeOpacity={0.9}
+                              onPress={() =>
+                                setViewer({ images: item.images, index: idx, title: item.name })
+                              }
+                              className="relative"
+                            >
                               <Image source={{ uri: url }} className="h-24 w-24 rounded-2xl" resizeMode="cover" />
                               <View className="absolute bottom-1 left-1 rounded-full bg-black/65 px-1.5 py-0.5">
                                 <Text className="text-[9px] font-bold text-white">
                                   {idx + 1}/{item.images.length}
                                 </Text>
                               </View>
-                            </View>
+                            </TouchableOpacity>
                           ))}
                         </ScrollView>
                       ) : null}
@@ -833,12 +857,19 @@ export function NutritionScreen({ route }: Props) {
                       {recipe.images && recipe.images.length > 0 ? (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                           {recipe.images.map((url, idx) => (
-                            <Image
+                            <TouchableOpacity
                               key={`${recipe.id}-${idx}`}
-                              source={{ uri: url }}
-                              className="h-20 w-20 rounded-2xl"
-                              resizeMode="cover"
-                            />
+                              activeOpacity={0.9}
+                              onPress={() =>
+                                setViewer({ images: recipe.images, index: idx, title: recipe.name })
+                              }
+                            >
+                              <Image
+                                source={{ uri: url }}
+                                className="h-20 w-20 rounded-2xl"
+                                resizeMode="cover"
+                              />
+                            </TouchableOpacity>
                           ))}
                         </ScrollView>
                       ) : null}
@@ -1279,6 +1310,14 @@ export function NutritionScreen({ route }: Props) {
           </Card>
         </View>
       </Modal>
+
+      <ImageViewerModal
+        visible={Boolean(viewer)}
+        images={viewer?.images || []}
+        initialIndex={viewer?.index || 0}
+        title={viewer?.title}
+        onClose={() => setViewer(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -60,3 +60,14 @@ export function diffDaysInclusive(startDate: string, endDate: string): number {
   const msPerDay = 24 * 60 * 60 * 1000;
   return Math.max(0, Math.round((e.getTime() - s.getTime()) / msPerDay) + 1);
 }
+
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const datePart = `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${datePart} • ${hours}:${minutes} ${ampm}`;
+}

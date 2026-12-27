@@ -17,6 +17,21 @@ import {
   setAppLockBiometric,
 } from "../utils/appLock.storage";
 
+// Module-level suppression so non-React utilities (e.g. image picker) can prevent
+// accidental app re-lock while the OS camera/gallery/permission dialog is open.
+let externalActivityActive = false;
+let suppressLockUntil = 0;
+
+export function beginExternalActivity(): void {
+  externalActivityActive = true;
+  suppressLockUntil = Date.now() + 10_000;
+}
+
+export function endExternalActivity(graceMs = 2000): void {
+  externalActivityActive = false;
+  suppressLockUntil = Date.now() + graceMs;
+}
+
 interface AppLockContextValue {
   isReady: boolean;
   isEnabled: boolean;
@@ -43,6 +58,7 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   const appStateRef = useRef<AppStateStatus>(
     (AppState.currentState || "active") as AppStateStatus
   );
+  const backgroundedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,17 +88,35 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Re-lock whenever the app returns from background
+  // Only re-lock after returning from a genuine background pause,
+  // never when an OS picker/camera/biometric prompt temporarily hides the app.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
-      if (
-        isEnabled &&
-        (prev === "background" || prev === "inactive") &&
-        nextState === "active"
-      ) {
-        setIsLocked(true);
+
+      if (nextState === "background") {
+        if (!externalActivityActive && Date.now() >= suppressLockUntil) {
+          backgroundedAtRef.current = Date.now();
+        } else {
+          backgroundedAtRef.current = null;
+        }
+        return;
+      }
+
+      if (nextState === "active" && prev === "background") {
+        const bgAt = backgroundedAtRef.current;
+        backgroundedAtRef.current = null;
+
+        if (
+          isEnabled &&
+          bgAt !== null &&
+          !externalActivityActive &&
+          Date.now() >= suppressLockUntil &&
+          Date.now() - bgAt > 1500
+        ) {
+          setIsLocked(true);
+        }
       }
     });
     return () => subscription.remove();
@@ -114,12 +148,17 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
         if (!hasHardware || !isEnrolled) {
           return false;
         }
-        const check = await LocalAuthentication.authenticateAsync({
-          promptMessage: "Confirm fingerprint to enable App Lock",
-          cancelLabel: "Cancel",
-          fallbackLabel: "Use App Password",
-        });
-        if (!check.success) return false;
+        beginExternalActivity();
+        try {
+          const check = await LocalAuthentication.authenticateAsync({
+            promptMessage: "Confirm fingerprint to enable App Lock",
+            cancelLabel: "Cancel",
+            fallbackLabel: "Use App Password",
+          });
+          if (!check.success) return false;
+        } finally {
+          endExternalActivity(1500);
+        }
       }
       await setAppLockBiometric(enabled);
       setBiometricEnabled(enabled);
@@ -143,17 +182,22 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
 
   const unlockWithBiometric = useCallback(async (): Promise<boolean> => {
     if (Platform.OS === "web" || !biometricEnabled) return false;
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Unlock PulseFit",
-      cancelLabel: "Use Password",
-      fallbackLabel: "Use App Password",
-      disableDeviceFallback: false,
-    });
-    if (result.success) {
-      setIsLocked(false);
-      return true;
+    beginExternalActivity();
+    try {
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: "Unlock PulseFit",
+        cancelLabel: "Use Password",
+        fallbackLabel: "Use App Password",
+        disableDeviceFallback: false,
+      });
+      if (result.success) {
+        setIsLocked(false);
+        return true;
+      }
+      return false;
+    } finally {
+      endExternalActivity(1500);
     }
-    return false;
   }, [biometricEnabled]);
 
   const lockNow = useCallback(() => {

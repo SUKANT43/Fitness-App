@@ -59,17 +59,21 @@ function computeStats(challenge: IChallenge, logs: IDailyLog[]) {
       ? weightPoints[weightPoints.length - 1].weight
       : challenge.startWeight;
 
-  const photoGallery = sortedLogs.flatMap((log) =>
-    (log.photos || []).map((photo, index) => ({
-      id: `${log._id.toString()}-${index}`,
-      date: log.date,
-      photoUrl: photo.url,
-      status: log.status,
-      weight: log.weight,
-      workoutKind: log.workoutKind,
-      note: log.note,
-    }))
-  );
+  const photoGallery = sortedLogs
+    .flatMap((log) => {
+      const fallbackIso = (log.updatedAt || log.createdAt || new Date()).toISOString();
+      return (log.photos || []).map((photo, index) => ({
+        id: `${log._id.toString()}-${index}`,
+        date: log.date,
+        photoUrl: photo.url,
+        addedAt: photo.addedAt ? new Date(photo.addedAt).toISOString() : fallbackIso,
+        status: log.status,
+        weight: log.weight,
+        workoutKind: log.workoutKind,
+        note: log.note,
+      }));
+    })
+    .sort((a, b) => new Date(a.addedAt).getTime() - new Date(b.addedAt).getTime());
 
   const loggedDays = logs.length;
   const completionPercent = totalDays > 0 ? Math.round((loggedDays / totalDays) * 100) : 0;
@@ -157,20 +161,28 @@ export async function getChallengeById(
 
     res.status(200).json({
       challenge: serializeChallenge(challenge, logs),
-      logs: logs.map((log) => ({
-        id: log._id.toString(),
-        challengeId: log.challengeId.toString(),
-        date: log.date,
-        status: log.status,
-        workoutKind: log.workoutKind,
-        muscleGroups: log.muscleGroups || [],
-        exerciseIds: log.exerciseIds.map((id) => id.toString()),
-        weight: log.weight,
-        photos: (log.photos || []).map((p) => p.url),
-        note: log.note,
-        createdAt: log.createdAt,
-        updatedAt: log.updatedAt,
-      })),
+      logs: logs.map((log) => {
+        const fallbackIso = (log.updatedAt || log.createdAt || new Date()).toISOString();
+        const photoItems = (log.photos || []).map((p) => ({
+          url: p.url,
+          addedAt: p.addedAt ? new Date(p.addedAt).toISOString() : fallbackIso,
+        }));
+        return {
+          id: log._id.toString(),
+          challengeId: log.challengeId.toString(),
+          date: log.date,
+          status: log.status,
+          workoutKind: log.workoutKind,
+          muscleGroups: log.muscleGroups || [],
+          exerciseIds: log.exerciseIds.map((id) => id.toString()),
+          weight: log.weight,
+          photos: photoItems.map((p) => p.url),
+          photoItems,
+          note: log.note,
+          createdAt: log.createdAt,
+          updatedAt: log.updatedAt,
+        };
+      }),
     });
   } catch (error) {
     next(error);

@@ -52,6 +52,7 @@ export interface PhotoGalleryItem {
   id: string;
   date: string;
   photoUrl: string;
+  addedAt: string;
   status: AttendanceStatus;
   weight: number | null;
   workoutKind: string;
@@ -88,6 +89,11 @@ export interface Challenge {
   stats: ChallengeStats;
 }
 
+export interface DailyLogPhotoItem {
+  url: string;
+  addedAt: string;
+}
+
 export interface DailyLog {
   id: string;
   challengeId: string;
@@ -98,6 +104,7 @@ export interface DailyLog {
   exerciseIds: string[];
   weight: number | null;
   photos: string[];
+  photoItems?: DailyLogPhotoItem[];
   note: string;
   createdAt: string;
   updatedAt: string;

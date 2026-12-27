@@ -31,6 +31,7 @@ function MainTabs() {
   const { colors } = useTheme();
   return (
     <Tab.Navigator
+      backBehavior="history"
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: "#10b981",
@@ -117,6 +118,7 @@ export function RootNavigator() {
           <MainStack.Screen name="ExerciseForm" component={ExerciseFormScreen} />
           <MainStack.Screen name="CreateChallenge" component={CreateChallengeScreen} />
           <MainStack.Screen name="ChallengeDetail" component={ChallengeDetailScreen} />
+          <MainStack.Screen name="NutritionDetail" component={NutritionScreen} />
         </MainStack.Navigator>
       ) : (
         <AuthStack.Navigator screenOptions={{ headerShown: false }}>

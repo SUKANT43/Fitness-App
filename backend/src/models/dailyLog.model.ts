@@ -5,6 +5,7 @@ export type AttendanceStatus = "present" | "absent" | "rest";
 export interface IDailyLogPhoto {
   url: string;
   publicId: string;
+  addedAt: Date;
 }
 
 export interface IDailyLog extends Document {
@@ -26,6 +27,7 @@ const dailyLogPhotoSchema = new Schema<IDailyLogPhoto>(
   {
     url: { type: String, required: true },
     publicId: { type: String, default: "" },
+    addedAt: { type: Date, default: Date.now },
   },
   { _id: false }
 );
