@@ -58,6 +58,11 @@
   - **Play / Pause**, **Prev / Next**, touch-draggable **Slider scrubber**
   - Speed control from **`0.1×` to `10×`** (`0.1×`, `0.5×`, `1×`, `2×`…`10×`)
   - Live frame metadata (`Added <Date • Time>`, log date, status badge, weight, note)
+  - **Download / Export Video to Gallery** button with 3 filters:
+    - **Speed / Time selection (`0.1×` – `10×`)**: exported video plays at the exact selected speed (e.g. `10×` = 0.1s/photo, `1×` = 1s/photo, `0.1×` = 10s/photo)
+    - **Date range filter** (`All`, `Last 7`, or custom `From → To` photo dates)
+    - **Individual image selection** checklist (`Select all` / `Clear all`)
+    - Renders H.264 **MP4** on the backend via **`ffmpeg-static`** in `web` mode (saved straight to Gallery/Photos via `expo-media-library`), renders **WebM** in-browser via Canvas + `MediaRecorder` in both modes, and saves selected ordered photos to a dedicated Gallery album in offline `local` mobile mode.
 
 ### Image Viewer (Native Pinch-In / Pinch-Out Zoom)
 - Tap **any** photo across Exercises, Nutrition/Recipes, multi-image pickers, or the Challenge Timeline Player to open a full-screen zoom viewer.
@@ -140,7 +145,7 @@ Fitness-App/
 │   │   ├── middlewares/                # auth (JWT), upload (Multer), error handler
 │   │   ├── models/                     # User, PendingRegistration, Exercise, Challenge, DailyLog, FoodLog, Recipe
 │   │   ├── routes/                     # /api/auth, /exercises, /challenges, /daily-logs, /foods, /recipes
-│   │   ├── services/                   # cloudinary.service, mail.service
+│   │   ├── services/                   # cloudinary.service, mail.service, video.service (FFmpeg MP4 export)
 │   │   ├── types/                      # Express Request augmentation
 │   │   ├── utils/                      # date, httpError
 │   │   ├── app.ts
@@ -151,7 +156,7 @@ Fitness-App/
 ├── frontend/                           # React Native (Expo SDK 58) + TypeScript
 │   ├── assets/                         # icon.png, android-icon-foreground.png, splash-icon.png, favicon.png
 │   ├── src/
-│   │   ├── components/                 # Charts, calendars, ImageViewerModal, PhotoTimelinePlayer, multi-image picker
+│   │   ├── components/                 # Charts, calendars, ImageViewerModal, PhotoTimelinePlayer, VideoExportModal, multi-image picker
 │   │   ├── constants/                  # env (web/local flag), fitness presets
 │   │   ├── context/                    # ThemeContext, AuthContext, AppLockContext
 │   │   ├── local/                      # SQLite schema & local repositories (db, auth, exercise, challenge, food)
@@ -317,6 +322,7 @@ All routes except `/api/health` and public `/api/auth/*` endpoints require `Auth
 | | `POST` | `/api/challenges` | Create challenge |
 | | `PATCH` | `/api/challenges/:id` | Update challenge |
 | | `DELETE` | `/api/challenges/:id` | Delete challenge, logs & Cloudinary photos |
+| | `POST` | `/api/challenges/:id/export-video` | Render filtered timeline MP4 (`speedRate`, `startDate`, `endDate`, `selectedUrls`) |
 | **Daily Logs** | `GET` | `/api/daily-logs/challenge/:challengeId` | List logs for a challenge |
 | | `PUT` | `/api/daily-logs/challenge/:challengeId/:date` | Upsert daily log (`photos[]`, max 4) |
 | | `DELETE` | `/api/daily-logs/:id` | Delete daily log & Cloudinary photos |

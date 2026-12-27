@@ -751,6 +751,7 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
 
       <PhotoTimelinePlayer
         visible={timelineVisible}
+        challengeId={challenge.id}
         items={challenge.stats.photoGallery}
         initialIndex={timelineIndex}
         challengeName={challenge.name}

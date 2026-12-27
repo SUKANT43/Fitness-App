@@ -1,9 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
+import fs from "fs/promises";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { Challenge, type IChallenge } from "../models/challenge.model.js";
 import { DailyLog, type IDailyLog } from "../models/dailyLog.model.js";
 import { deleteCloudinaryImage } from "../services/cloudinary.service.js";
+import { renderTimelineVideo } from "../services/video.service.js";
 import { enumerateDates, isValidDateString } from "../utils/date.js";
 import { HttpError } from "../utils/httpError.js";
 
@@ -280,5 +282,91 @@ export async function deleteChallenge(
     res.status(200).json({ message: "Challenge deleted" });
   } catch (error) {
     next(error);
+  }
+}
+
+const exportVideoSchema = z.object({
+  speedRate: z.coerce.number().min(0.1).max(10).default(1),
+  startDate: z
+    .string()
+    .refine(isValidDateString, "Invalid startDate (expected YYYY-MM-DD)")
+    .optional(),
+  endDate: z
+    .string()
+    .refine(isValidDateString, "Invalid endDate (expected YYYY-MM-DD)")
+    .optional(),
+  selectedUrls: z.array(z.string()).optional(),
+});
+
+export async function exportChallengeVideo(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  let tempDirToClean = "";
+  try {
+    const data = exportVideoSchema.parse(req.body || {});
+    const challenge = await Challenge.findOne({ _id: req.params.id, userId: req.userId });
+    if (!challenge) {
+      throw new HttpError(404, "Challenge not found");
+    }
+
+    const logs = await DailyLog.find({
+      userId: req.userId,
+      challengeId: challenge._id,
+    }).sort({ date: 1 });
+
+    const allFrames = logs
+      .flatMap((log) => {
+        const fallbackIso = (log.updatedAt || log.createdAt || new Date()).toISOString();
+        return (log.photos || []).map((photo) => ({
+          url: photo.url,
+          date: log.date,
+          addedAt: photo.addedAt ? new Date(photo.addedAt).toISOString() : fallbackIso,
+        }));
+      })
+      .sort((a, b) => new Date(a.addedAt).getTime() - new Date(b.addedAt).getTime());
+
+    const selectedSet =
+      data.selectedUrls && data.selectedUrls.length > 0
+        ? new Set(data.selectedUrls)
+        : null;
+
+    const filteredFrames = allFrames.filter((frame) => {
+      if (data.startDate && frame.date < data.startDate) return false;
+      if (data.endDate && frame.date > data.endDate) return false;
+      if (selectedSet && !selectedSet.has(frame.url)) return false;
+      return true;
+    });
+
+    if (filteredFrames.length === 0) {
+      throw new HttpError(400, "No photos match the selected date/image filters");
+    }
+
+    const { filePath, tempDir } = await renderTimelineVideo({
+      frames: filteredFrames,
+      speedRate: data.speedRate,
+      title: challenge.name,
+    });
+    tempDirToClean = tempDir;
+
+    const safeName = challenge.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "pulsefit";
+
+    res.setHeader("Content-Type", "video/mp4");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeName}-${data.speedRate}x.mp4"`
+    );
+    const buffer = await fs.readFile(filePath);
+    res.status(200).send(buffer);
+  } catch (error) {
+    next(error);
+  } finally {
+    if (tempDirToClean) {
+      await fs.rm(tempDirToClean, { recursive: true, force: true }).catch(() => {});
+    }
   }
 }

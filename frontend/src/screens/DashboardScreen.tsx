@@ -506,6 +506,7 @@ export function DashboardScreen() {
       {activeChallenge ? (
         <PhotoTimelinePlayer
           visible={timelineOpen}
+          challengeId={activeChallenge.id}
           items={gallery}
           initialIndex={timelineIndex}
           challengeName={activeChallenge.name}

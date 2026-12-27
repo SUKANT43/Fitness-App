@@ -16,9 +16,11 @@ import { STATUS_META } from "../constants/fitness";
 import type { PhotoGalleryItem, WeightUnit } from "../types";
 import { formatDateTime, formatShortDate } from "../utils/date";
 import { ImageViewerModal } from "./ImageViewerModal";
+import { VideoExportModal } from "./VideoExportModal";
 
 interface PhotoTimelinePlayerProps {
   visible: boolean;
+  challengeId?: string;
   items: PhotoGalleryItem[];
   initialIndex?: number;
   challengeName: string;
@@ -31,6 +33,7 @@ const SPEED_OPTIONS = [0.1, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export function PhotoTimelinePlayer({
   visible,
+  challengeId = "",
   items,
   initialIndex = 0,
   challengeName,
@@ -52,6 +55,7 @@ export function PhotoTimelinePlayer({
   const [showSpeedPicker, setShowSpeedPicker] = useState(false);
   const [sliderWidth, setSliderWidth] = useState(260);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const intervalMs = Math.max(80, Math.round(1000 / speedRate));
 
   const sliderWidthRef = useRef(sliderWidth);
@@ -139,6 +143,16 @@ export function PhotoTimelinePlayer({
               Added {formatDateTime(current.addedAt)}
             </Text>
           </View>
+          <TouchableOpacity
+            onPress={() => {
+              setPlaying(false);
+              setExportOpen(true);
+            }}
+            style={[styles.iconBtn, { marginRight: 8, backgroundColor: "#10b981" }]}
+            accessibilityLabel="Download video to gallery"
+          >
+            <Ionicons name="download-outline" size={20} color="#ffffff" />
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
               setPlaying(false);
@@ -319,6 +333,15 @@ export function PhotoTimelinePlayer({
           title={`${challengeName} (${formatShortDate(current.date)})`}
           subtitle={`Added ${formatDateTime(current.addedAt)}`}
           onClose={() => setZoomOpen(false)}
+        />
+
+        <VideoExportModal
+          visible={exportOpen}
+          challengeId={challengeId}
+          challengeName={challengeName}
+          items={sortedItems}
+          initialSpeedRate={speedRate}
+          onClose={() => setExportOpen(false)}
         />
       </SafeAreaView>
     </Modal>
