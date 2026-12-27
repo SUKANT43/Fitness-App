@@ -15,16 +15,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ENV } from "../constants/env";
 import type { PhotoGalleryItem } from "../types";
-import {
-  formatMonthYear,
-  formatShortDate,
-  getDaysInMonth,
-  getFirstWeekdayOfMonth,
-  parseDateString,
-  toDateString,
-  WEEKDAYS_SHORT,
-} from "../utils/date";
+import { formatShortDate } from "../utils/date";
 import { exportTimelineToGallery } from "../utils/videoExport";
+import { RangeCalendar } from "./RangeCalendar";
 
 interface VideoExportModalProps {
   visible: boolean;
@@ -70,72 +63,18 @@ export function VideoExportModal({
   const [validationError, setValidationError] = useState<string>("");
   const [exporting, setExporting] = useState(false);
 
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth());
-
   useEffect(() => {
     if (visible) {
       setSpeedRate(initialSpeedRate || 1);
-      // Default to Day 1 -> Finished Date of the challenge; missing days in between are automatically skipped
+      // Default to Day 1 -> Finished Date; missing days in between are skipped automatically
       const first = challengeStartDate || uniqueDates[0] || "";
       const last = challengeEndDate || uniqueDates[uniqueDates.length - 1] || "";
       setStartDate(first);
       setEndDate(last);
       setSelectedIds(sortedItems.map((i) => i.id));
       setValidationError("");
-      if (first) {
-        const d = parseDateString(first);
-        setCalYear(d.getFullYear());
-        setCalMonth(d.getMonth());
-      }
     }
   }, [visible, initialSpeedRate, challengeStartDate, challengeEndDate, uniqueDates, sortedItems]);
-
-  const calCells = useMemo(() => {
-    const days = getDaysInMonth(calYear, calMonth);
-    const firstDay = getFirstWeekdayOfMonth(calYear, calMonth);
-    const arr: (string | null)[] = [];
-    for (let i = 0; i < firstDay; i += 1) arr.push(null);
-    for (let d = 1; d <= days; d += 1) {
-      arr.push(toDateString(new Date(calYear, calMonth, d)));
-    }
-    return arr;
-  }, [calYear, calMonth]);
-
-  const prevMonth = () => {
-    if (calMonth === 0) {
-      setCalYear((y) => y - 1);
-      setCalMonth(11);
-    } else {
-      setCalMonth((m) => m - 1);
-    }
-  };
-
-  const nextMonth = () => {
-    if (calMonth === 11) {
-      setCalYear((y) => y + 1);
-      setCalMonth(0);
-    } else {
-      setCalMonth((m) => m + 1);
-    }
-  };
-
-  const handlePressCalendarDay = (dateStr: string) => {
-    setValidationError("");
-    if (!startDate || (startDate && endDate)) {
-      setStartDate(dateStr);
-      setEndDate("");
-      return;
-    }
-    if (dateStr < startDate) {
-      setStartDate(dateStr);
-      setEndDate(startDate);
-    } else {
-      setStartDate(startDate);
-      setEndDate(dateStr);
-    }
-  };
 
   const effectiveEnd = endDate || startDate;
 
@@ -182,25 +121,14 @@ export function VideoExportModal({
     if (uniqueDates.length === 0) return;
     const end = uniqueDates[uniqueDates.length - 1];
     const startIdx = Math.max(0, uniqueDates.length - 7);
-    const start = uniqueDates[startIdx];
-    setStartDate(start);
+    setStartDate(uniqueDates[startIdx]);
     setEndDate(end);
-    const d = parseDateString(end);
-    setCalYear(d.getFullYear());
-    setCalMonth(d.getMonth());
   };
 
   const applyAllDates = () => {
     setValidationError("");
-    const first = challengeStartDate || uniqueDates[0] || "";
-    const last = challengeEndDate || uniqueDates[uniqueDates.length - 1] || "";
-    setStartDate(first);
-    setEndDate(last);
-    if (first) {
-      const d = parseDateString(first);
-      setCalYear(d.getFullYear());
-      setCalMonth(d.getMonth());
-    }
+    setStartDate(challengeStartDate || uniqueDates[0] || "");
+    setEndDate(challengeEndDate || uniqueDates[uniqueDates.length - 1] || "");
   };
 
   const estDurationSec = Number(
@@ -310,102 +238,22 @@ export function VideoExportModal({
               </ScrollView>
             </View>
 
-            {/* 2. Calendar Date Range Selection */}
+            {/* 2. World-Class Calendar Range Picker */}
             <View style={styles.section}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.label}>Select Dates (Calendar)</Text>
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  <TouchableOpacity onPress={applyAllDates} style={styles.linkPill}>
-                    <Text style={styles.linkText}>All</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={applyLast7} style={styles.linkPill}>
-                    <Text style={styles.linkText}>Last 7</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.calBox}>
-                <View style={styles.calHeader}>
-                  <TouchableOpacity onPress={prevMonth} style={styles.calNavBtn}>
-                    <Ionicons name="chevron-back" size={16} color="#f8fafc" />
-                  </TouchableOpacity>
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={styles.calMonthTitle}>
-                      {formatMonthYear(calYear, calMonth)}
-                    </Text>
-                    <Text style={styles.calRangeHint}>
-                      {startDate && endDate
-                        ? `${formatShortDate(startDate)} → ${formatShortDate(endDate)}`
-                        : startDate
-                        ? `${formatShortDate(startDate)} (tap end date or export single day)`
-                        : "Tap start date"}
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={nextMonth} style={styles.calNavBtn}>
-                    <Ionicons name="chevron-forward" size={16} color="#f8fafc" />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.weekRow}>
-                  {WEEKDAYS_SHORT.map((day) => (
-                    <Text key={day} style={styles.weekLabel}>
-                      {day}
-                    </Text>
-                  ))}
-                </View>
-
-                <View style={styles.calGrid}>
-                  {calCells.map((dateStr, idx) => {
-                    if (!dateStr) {
-                      return <View key={`empty-${idx}`} style={styles.calCell} />;
-                    }
-                    const isStart = dateStr === startDate;
-                    const isEnd = dateStr === endDate;
-                    const inRange =
-                      Boolean(startDate && endDate) &&
-                      dateStr > startDate &&
-                      dateStr < endDate;
-                    const hasPhoto = photoDateSet.has(dateStr);
-                    const dayNum = Number(dateStr.slice(8, 10));
-
-                    return (
-                      <TouchableOpacity
-                        key={dateStr}
-                        onPress={() => handlePressCalendarDay(dateStr)}
-                        activeOpacity={0.75}
-                        style={styles.calCell}
-                      >
-                        <View
-                          style={[
-                            styles.dayCircle,
-                            inRange && styles.dayInRange,
-                            (isStart || isEnd) && styles.dayEndpoint,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.dayText,
-                              !hasPhoto && !isStart && !isEnd && !inRange && { color: "#64748b" },
-                              (isStart || isEnd) && { color: "#ffffff", fontWeight: "800" },
-                              inRange && { color: "#6ee7b7" },
-                            ]}
-                          >
-                            {dayNum}
-                          </Text>
-                          {hasPhoto ? (
-                            <View
-                              style={[
-                                styles.photoDot,
-                                (isStart || isEnd) && { backgroundColor: "#ffffff" },
-                              ]}
-                            />
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
+              <Text style={styles.label}>Select Dates (Calendar)</Text>
+              <RangeCalendar
+                startDate={startDate}
+                endDate={effectiveEnd}
+                onChangeRange={(s, e) => {
+                  setValidationError("");
+                  setStartDate(s);
+                  setEndDate(e);
+                }}
+                dotDates={photoDateSet}
+                dark
+                presets={[{ label: "Last 7", onPress: applyLast7 }]}
+                onResetAll={applyAllDates}
+              />
             </View>
 
             {/* 3. Individual Image Selection */}
@@ -612,83 +460,6 @@ const styles = StyleSheet.create({
     color: "#a5b4fc",
     fontSize: 11,
     fontWeight: "700",
-  },
-  calBox: {
-    backgroundColor: "#1e293b",
-    borderRadius: 18,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  calHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  calNavBtn: {
-    height: 30,
-    width: 30,
-    borderRadius: 15,
-    backgroundColor: "#0f172a",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  calMonthTitle: {
-    color: "#f8fafc",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  calRangeHint: {
-    color: "#94a3b8",
-    fontSize: 10,
-    marginTop: 1,
-  },
-  weekRow: {
-    flexDirection: "row",
-    marginBottom: 4,
-  },
-  weekLabel: {
-    flex: 1,
-    textAlign: "center",
-    color: "#64748b",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  calGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  calCell: {
-    width: "14.285%",
-    height: 38,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dayCircle: {
-    height: 32,
-    width: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dayInRange: {
-    backgroundColor: "rgba(16,185,129,0.22)",
-  },
-  dayEndpoint: {
-    backgroundColor: "#10b981",
-  },
-  dayText: {
-    color: "#f8fafc",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  photoDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#10b981",
-    marginTop: 1,
   },
   emptyBox: {
     alignItems: "center",

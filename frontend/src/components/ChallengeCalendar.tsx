@@ -31,11 +31,12 @@ export function ChallengeCalendar({
   onSelectDate,
 }: ChallengeCalendarProps) {
   const { colors, isDark } = useTheme();
+  const today = getTodayString();
+
   const initialDate = useMemo(() => {
-    const today = getTodayString();
     if (today >= startDate && today <= endDate) return parseDateString(today);
     return parseDateString(startDate);
-  }, [startDate, endDate]);
+  }, [startDate, endDate, today]);
 
   const [year, setYear] = useState(initialDate.getFullYear());
   const [month, setMonth] = useState(initialDate.getMonth());
@@ -46,14 +47,21 @@ export function ChallengeCalendar({
     return map;
   }, [logs]);
 
-  const daysInMonth = getDaysInMonth(year, month);
-  const firstWeekday = getFirstWeekdayOfMonth(year, month);
-
-  const cells: (string | null)[] = [];
-  for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    cells.push(toDateString(new Date(year, month, day)));
-  }
+  const weeks = useMemo(() => {
+    const daysInMonth = getDaysInMonth(year, month);
+    const firstWeekday = getFirstWeekdayOfMonth(year, month);
+    const cells: (string | null)[] = [];
+    for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      cells.push(toDateString(new Date(year, month, day)));
+    }
+    while (cells.length % 7 !== 0) cells.push(null);
+    const rows: (string | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      rows.push(cells.slice(i, i + 7));
+    }
+    return rows;
+  }, [year, month]);
 
   const prevMonth = () => {
     if (month === 0) {
@@ -81,7 +89,7 @@ export function ChallengeCalendar({
             {formatMonthYear(year, month)}
           </Text>
           <Text className="mt-0.5 text-xs" style={{ color: colors.textMuted }}>
-            Tap any challenge day to log status, weight & photo
+            Tap any challenge day to log status, weight & media
           </Text>
         </View>
         <View className="flex-row gap-1.5">
@@ -102,84 +110,116 @@ export function ChallengeCalendar({
         </View>
       </View>
 
-      <View className="mb-1 flex-row">
+      {/* Weekday headers */}
+      <View style={{ flexDirection: "row", width: "100%", marginBottom: 4 }}>
         {WEEKDAYS_SHORT.map((day) => (
-          <Text
-            key={day}
-            className="flex-1 text-center text-[11px] font-semibold"
-            style={{ color: colors.textSubtle }}
-          >
-            {day}
-          </Text>
+          <View key={day} style={{ flex: 1, alignItems: "center" }}>
+            <Text className="text-[11px] font-semibold" style={{ color: colors.textSubtle }}>
+              {day}
+            </Text>
+          </View>
         ))}
       </View>
 
-      <View className="flex-row flex-wrap">
-        {cells.map((dateStr, idx) => {
-          if (!dateStr) {
-            return <View key={`empty-${idx}`} style={{ width: "14.285%", height: 42 }} />;
-          }
-          const inChallenge = dateStr >= startDate && dateStr <= endDate;
-          const log = logByDate.get(dateStr);
-          const isSelected = dateStr === selectedDate;
-          const dayNum = Number(dateStr.slice(8, 10));
+      {/* Explicit 7-column week rows */}
+      <View style={{ gap: 2 }}>
+        {weeks.map((week, wIdx) => (
+          <View key={`wk-${wIdx}`} style={{ flexDirection: "row", width: "100%" }}>
+            {week.map((dateStr, dIdx) => {
+              if (!dateStr) {
+                return <View key={`e-${wIdx}-${dIdx}`} style={{ flex: 1, height: 42 }} />;
+              }
+              const inChallenge = dateStr >= startDate && dateStr <= endDate;
+              const log = logByDate.get(dateStr);
+              const isSelected = dateStr === selectedDate;
+              const isToday = dateStr === today;
+              const dayNum = Number(dateStr.slice(8, 10));
 
-          const statusMeta = log ? STATUS_META[log.status] : null;
-          const circleBg = statusMeta
-            ? isDark
-              ? statusMeta.bgDark
-              : statusMeta.bgLight
-            : inChallenge
-            ? colors.surfaceAlt
-            : "transparent";
+              const statusMeta = log ? STATUS_META[log.status] : null;
+              const circleBg = statusMeta
+                ? isDark
+                  ? statusMeta.bgDark
+                  : statusMeta.bgLight
+                : inChallenge
+                ? colors.surfaceAlt
+                : "transparent";
 
-          const textColor = statusMeta
-            ? isDark
-              ? statusMeta.textDark
-              : statusMeta.textLight
-            : inChallenge
-            ? colors.text
-            : colors.textSubtle;
+              const textColor = statusMeta
+                ? isDark
+                  ? statusMeta.textDark
+                  : statusMeta.textLight
+                : inChallenge
+                ? colors.text
+                : colors.textSubtle;
 
-          return (
-            <TouchableOpacity
-              key={dateStr}
-              disabled={!inChallenge}
-              onPress={() => onSelectDate(dateStr)}
-              activeOpacity={0.75}
-              style={{
-                width: "14.285%",
-                height: 42,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: inChallenge ? 1 : 0.3,
-              }}
-            >
-              <View
-                className="h-9 w-9 items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: circleBg,
-                  borderWidth: isSelected ? 2 : statusMeta ? 1 : 0,
-                  borderColor: isSelected
-                    ? colors.accent
-                    : statusMeta
-                    ? statusMeta.color
-                    : "transparent",
-                }}
-              >
-                <Text className="text-xs font-bold" style={{ color: textColor }}>
-                  {dayNum}
-                </Text>
-                {log?.photos && log.photos.length > 0 ? (
+              const hasPhoto = Boolean(log?.photos && log.photos.length > 0);
+              const hasVideo = Boolean(log?.videos && log.videos.length > 0);
+
+              return (
+                <TouchableOpacity
+                  key={dateStr}
+                  disabled={!inChallenge}
+                  onPress={() => onSelectDate(dateStr)}
+                  activeOpacity={0.75}
+                  style={{
+                    flex: 1,
+                    height: 42,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    opacity: inChallenge ? 1 : 0.28,
+                  }}
+                >
                   <View
-                    className="h-1 w-1 rounded-full"
-                    style={{ backgroundColor: statusMeta?.color ?? colors.primary, marginTop: 1 }}
-                  />
-                ) : null}
-              </View>
-            </TouchableOpacity>
-          );
-        })}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: circleBg,
+                      borderWidth: isSelected ? 2 : isToday || statusMeta ? 1.5 : 0,
+                      borderColor: isSelected
+                        ? colors.accent
+                        : statusMeta
+                        ? statusMeta.color
+                        : isToday
+                        ? "#10b981"
+                        : "transparent",
+                    }}
+                  >
+                    <Text className="text-xs font-bold" style={{ color: textColor }}>
+                      {dayNum}
+                    </Text>
+                    {hasPhoto || hasVideo ? (
+                      <View style={{ flexDirection: "row", gap: 2, marginTop: 1 }}>
+                        {hasPhoto ? (
+                          <View
+                            style={{
+                              width: 4,
+                              height: 4,
+                              borderRadius: 2,
+                              backgroundColor: statusMeta?.color ?? colors.primary,
+                            }}
+                          />
+                        ) : null}
+                        {hasVideo ? (
+                          <View
+                            style={{
+                              width: 4,
+                              height: 4,
+                              borderRadius: 2,
+                              backgroundColor: colors.accent,
+                            }}
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
       </View>
 
       <View className="mt-3 flex-row flex-wrap items-center justify-center gap-4">
@@ -195,12 +235,9 @@ export function ChallengeCalendar({
           </View>
         ))}
         <View className="flex-row items-center gap-1.5">
-          <View
-            className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border }}
-          />
+          <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: colors.accent }} />
           <Text className="text-xs font-medium" style={{ color: colors.textMuted }}>
-            Unlogged
+            Video
           </Text>
         </View>
       </View>
