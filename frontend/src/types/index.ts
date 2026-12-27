@@ -105,6 +105,8 @@ export interface DailyLog {
   weight: number | null;
   photos: string[];
   photoItems?: DailyLogPhotoItem[];
+  videos?: string[];
+  videoItems?: DailyLogPhotoItem[];
   note: string;
   createdAt: string;
   updatedAt: string;

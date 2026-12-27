@@ -13,6 +13,7 @@ import { Recipe } from "../models/recipe.model.js";
 import { User, type IUser } from "../models/user.model.js";
 import {
   deleteCloudinaryImage,
+  deleteCloudinaryVideo,
   uploadImageBuffer,
 } from "../services/cloudinary.service.js";
 import {
@@ -414,9 +415,13 @@ export async function confirmDeleteAccount(
         if (img.publicId) cloudinaryIds.push(img.publicId);
       }
     }
+    const cloudinaryVideoIds: string[] = [];
     for (const log of dailyLogs) {
       for (const p of log.photos || []) {
         if (p.publicId) cloudinaryIds.push(p.publicId);
+      }
+      for (const v of log.videos || []) {
+        if (v.publicId) cloudinaryVideoIds.push(v.publicId);
       }
     }
     for (const food of foods) {
@@ -430,8 +435,11 @@ export async function confirmDeleteAccount(
       }
     }
 
-    // Delete Cloudinary images (best effort, ignores empty/missing)
-    await Promise.all(cloudinaryIds.map((id) => deleteCloudinaryImage(id)));
+    // Delete Cloudinary images & videos (best effort, ignores empty/missing)
+    await Promise.all([
+      ...cloudinaryIds.map((id) => deleteCloudinaryImage(id)),
+      ...cloudinaryVideoIds.map((id) => deleteCloudinaryVideo(id)),
+    ]);
 
     // Hard delete all documents across every collection
     await Promise.all([

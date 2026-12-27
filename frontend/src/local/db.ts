@@ -71,6 +71,7 @@ export async function getLocalDb(): Promise<SQLite.SQLiteDatabase> {
           exerciseIdsJson TEXT DEFAULT '[]',
           weight REAL,
           photosJson TEXT DEFAULT '[]',
+          videosJson TEXT DEFAULT '[]',
           note TEXT DEFAULT '',
           createdAt TEXT NOT NULL,
           updatedAt TEXT NOT NULL,
@@ -112,6 +113,8 @@ export async function getLocalDb(): Promise<SQLite.SQLiteDatabase> {
           updatedAt TEXT NOT NULL
         );
       `);
+      // Safe idempotent migration for existing local DBs created before daily log videos
+      await db.execAsync("ALTER TABLE daily_logs ADD COLUMN videosJson TEXT DEFAULT '[]';").catch(() => {});
       return db;
     })();
   }

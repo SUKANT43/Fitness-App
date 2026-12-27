@@ -4,7 +4,10 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { Challenge, type IChallenge } from "../models/challenge.model.js";
 import { DailyLog, type IDailyLog } from "../models/dailyLog.model.js";
-import { deleteCloudinaryImage } from "../services/cloudinary.service.js";
+import {
+  deleteCloudinaryImage,
+  deleteCloudinaryVideo,
+} from "../services/cloudinary.service.js";
 import { renderTimelineVideo } from "../services/video.service.js";
 import { enumerateDates, isValidDateString } from "../utils/date.js";
 import { HttpError } from "../utils/httpError.js";
@@ -169,6 +172,10 @@ export async function getChallengeById(
           url: p.url,
           addedAt: p.addedAt ? new Date(p.addedAt).toISOString() : fallbackIso,
         }));
+        const videoItems = (log.videos || []).map((v) => ({
+          url: v.url,
+          addedAt: v.addedAt ? new Date(v.addedAt).toISOString() : fallbackIso,
+        }));
         return {
           id: log._id.toString(),
           challengeId: log.challengeId.toString(),
@@ -180,6 +187,8 @@ export async function getChallengeById(
           weight: log.weight,
           photos: photoItems.map((p) => p.url),
           photoItems,
+          videos: videoItems.map((v) => v.url),
+          videoItems,
           note: log.note,
           createdAt: log.createdAt,
           updatedAt: log.updatedAt,
@@ -274,9 +283,10 @@ export async function deleteChallenge(
     }
 
     const logs = await DailyLog.find({ challengeId: challenge._id });
-    await Promise.all(
-      logs.flatMap((log) => (log.photos || []).map((p) => deleteCloudinaryImage(p.publicId)))
-    );
+    await Promise.all([
+      ...logs.flatMap((log) => (log.photos || []).map((p) => deleteCloudinaryImage(p.publicId))),
+      ...logs.flatMap((log) => (log.videos || []).map((v) => deleteCloudinaryVideo(v.publicId))),
+    ]);
     await DailyLog.deleteMany({ challengeId: challenge._id });
 
     res.status(200).json({ message: "Challenge deleted" });

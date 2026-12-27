@@ -4,16 +4,19 @@ import { Challenge } from "../models/challenge.model.js";
 import {
   DailyLog,
   type IDailyLog,
-  type IDailyLogPhoto,
+  type IDailyLogMedia,
 } from "../models/dailyLog.model.js";
 import {
   deleteCloudinaryImage,
+  deleteCloudinaryVideo,
   uploadImageBuffer,
+  uploadVideoBuffer,
 } from "../services/cloudinary.service.js";
 import { isValidDateString } from "../utils/date.js";
 import { HttpError } from "../utils/httpError.js";
 
 const MAX_DAILY_PHOTOS = 4;
+const MAX_DAILY_VIDEOS = 2;
 
 const upsertLogSchema = z.object({
   status: z.enum(["present", "absent", "rest"]),
@@ -21,6 +24,7 @@ const upsertLogSchema = z.object({
   muscleGroups: z.union([z.string(), z.array(z.string())]).optional(),
   exerciseIds: z.union([z.string(), z.array(z.string())]).optional(),
   keepPhotoUrls: z.union([z.string(), z.array(z.string())]).optional(),
+  keepVideoUrls: z.union([z.string(), z.array(z.string())]).optional(),
   weight: z
     .union([z.string(), z.number(), z.null()])
     .optional()
@@ -58,6 +62,10 @@ function serializeLog(log: IDailyLog) {
     url: p.url,
     addedAt: p.addedAt ? new Date(p.addedAt).toISOString() : fallbackTime,
   }));
+  const videoItems = (log.videos || []).map((v) => ({
+    url: v.url,
+    addedAt: v.addedAt ? new Date(v.addedAt).toISOString() : fallbackTime,
+  }));
   return {
     id: log._id.toString(),
     challengeId: log.challengeId.toString(),
@@ -69,6 +77,8 @@ function serializeLog(log: IDailyLog) {
     weight: log.weight,
     photos: photoItems.map((p) => p.url),
     photoItems,
+    videos: videoItems.map((v) => v.url),
+    videoItems,
     note: log.note,
     createdAt: log.createdAt,
     updatedAt: log.updatedAt,
@@ -128,7 +138,12 @@ export async function upsertDailyLog(
     const data = upsertLogSchema.parse(req.body);
     const exerciseIds = parseStringArray(data.exerciseIds);
     const muscleGroups = parseStringArray(data.muscleGroups);
-    const files = (Array.isArray(req.files) ? req.files : []) as Express.Multer.File[];
+    const filesMap = (req.files || {}) as {
+      photos?: Express.Multer.File[];
+      videos?: Express.Multer.File[];
+    };
+    const photoFiles = filesMap.photos || [];
+    const videoFiles = filesMap.videos || [];
 
     let log = await DailyLog.findOne({
       userId: req.userId,
@@ -136,7 +151,7 @@ export async function upsertDailyLog(
       date,
     });
 
-    let nextPhotos: IDailyLogPhoto[] = log?.photos ? [...log.photos] : [];
+    let nextPhotos: IDailyLogMedia[] = log?.photos ? [...log.photos] : [];
     if (log && data.keepPhotoUrls !== undefined) {
       const keepSet = new Set(parseStringArray(data.keepPhotoUrls));
       const removed = nextPhotos.filter((p) => !keepSet.has(p.url));
@@ -144,18 +159,42 @@ export async function upsertDailyLog(
       nextPhotos = nextPhotos.filter((p) => keepSet.has(p.url));
     }
 
-    if (nextPhotos.length + files.length > MAX_DAILY_PHOTOS) {
+    let nextVideos: IDailyLogMedia[] = log?.videos ? [...log.videos] : [];
+    if (log && data.keepVideoUrls !== undefined) {
+      const keepSet = new Set(parseStringArray(data.keepVideoUrls));
+      const removed = nextVideos.filter((v) => !keepSet.has(v.url));
+      await Promise.all(removed.map((v) => deleteCloudinaryVideo(v.publicId)));
+      nextVideos = nextVideos.filter((v) => keepSet.has(v.url));
+    }
+
+    if (nextPhotos.length + photoFiles.length > MAX_DAILY_PHOTOS) {
       throw new HttpError(
         400,
         `Maximum ${MAX_DAILY_PHOTOS} photos allowed per daily log (currently keeping ${nextPhotos.length})`
       );
     }
 
+    if (nextVideos.length + videoFiles.length > MAX_DAILY_VIDEOS) {
+      throw new HttpError(
+        400,
+        `Maximum ${MAX_DAILY_VIDEOS} videos allowed per daily log (currently keeping ${nextVideos.length})`
+      );
+    }
+
     const folder = `daily-logs/${req.userId}/${challenge._id.toString()}`;
     const baseTime = Date.now();
-    for (let i = 0; i < files.length; i += 1) {
-      const uploaded = await uploadImageBuffer(files[i].buffer, folder);
+    for (let i = 0; i < photoFiles.length; i += 1) {
+      const uploaded = await uploadImageBuffer(photoFiles[i].buffer, folder);
       nextPhotos.push({
+        url: uploaded.url,
+        publicId: uploaded.publicId,
+        addedAt: new Date(baseTime + i),
+      });
+    }
+
+    for (let i = 0; i < videoFiles.length; i += 1) {
+      const uploaded = await uploadVideoBuffer(videoFiles[i].buffer, `${folder}/videos`);
+      nextVideos.push({
         url: uploaded.url,
         publicId: uploaded.publicId,
         addedAt: new Date(baseTime + i),
@@ -173,6 +212,7 @@ export async function upsertDailyLog(
         exerciseIds,
         weight: data.weight ?? null,
         photos: nextPhotos,
+        videos: nextVideos,
         note: data.note || "",
       });
     } else {
@@ -185,6 +225,7 @@ export async function upsertDailyLog(
       if (data.weight !== undefined) log.weight = data.weight;
       if (data.note !== undefined) log.note = data.note;
       log.photos = nextPhotos;
+      log.videos = nextVideos;
       await log.save();
     }
 
@@ -208,7 +249,10 @@ export async function deleteDailyLog(
       throw new HttpError(404, "Daily log not found");
     }
 
-    await Promise.all((log.photos || []).map((p) => deleteCloudinaryImage(p.publicId)));
+    await Promise.all([
+      ...(log.photos || []).map((p) => deleteCloudinaryImage(p.publicId)),
+      ...(log.videos || []).map((v) => deleteCloudinaryVideo(v.publicId)),
+    ]);
     res.status(200).json({ message: "Daily log deleted" });
   } catch (error) {
     next(error);

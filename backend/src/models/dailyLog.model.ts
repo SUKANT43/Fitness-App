@@ -2,11 +2,13 @@ import mongoose, { Schema, type Document, type Types } from "mongoose";
 
 export type AttendanceStatus = "present" | "absent" | "rest";
 
-export interface IDailyLogPhoto {
+export interface IDailyLogMedia {
   url: string;
   publicId: string;
   addedAt: Date;
 }
+
+export type IDailyLogPhoto = IDailyLogMedia;
 
 export interface IDailyLog extends Document {
   userId: Types.ObjectId;
@@ -17,13 +19,14 @@ export interface IDailyLog extends Document {
   muscleGroups: string[];
   exerciseIds: Types.ObjectId[];
   weight: number | null;
-  photos: IDailyLogPhoto[];
+  photos: IDailyLogMedia[];
+  videos: IDailyLogMedia[];
   note: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const dailyLogPhotoSchema = new Schema<IDailyLogPhoto>(
+const dailyLogMediaSchema = new Schema<IDailyLogMedia>(
   {
     url: { type: String, required: true },
     publicId: { type: String, default: "" },
@@ -78,11 +81,19 @@ const dailyLogSchema = new Schema<IDailyLog>(
       max: 500,
     },
     photos: {
-      type: [dailyLogPhotoSchema],
+      type: [dailyLogMediaSchema],
       default: [],
       validate: {
-        validator: (arr: IDailyLogPhoto[]) => arr.length <= 4,
+        validator: (arr: IDailyLogMedia[]) => arr.length <= 4,
         message: "Maximum 4 photos allowed per daily log",
+      },
+    },
+    videos: {
+      type: [dailyLogMediaSchema],
+      default: [],
+      validate: {
+        validator: (arr: IDailyLogMedia[]) => arr.length <= 2,
+        message: "Maximum 2 videos allowed per daily log",
       },
     },
     note: {

@@ -45,14 +45,54 @@ export async function uploadImageBuffer(
   });
 }
 
+export async function uploadVideoBuffer(
+  buffer: Buffer,
+  folder: string
+): Promise<UploadResult> {
+  ensureCloudinaryConfigured();
+
+  return new Promise<UploadResult>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: `fitness-app/${folder}`,
+        resource_type: "video",
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(new HttpError(502, error?.message || "Failed to upload video to Cloudinary"));
+          return;
+        }
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+        });
+      }
+    );
+
+    stream.end(buffer);
+  });
+}
+
 export async function deleteCloudinaryImage(publicId: string): Promise<void> {
   if (!publicId || !env.cloudinary.cloudName || !env.cloudinary.apiKey || !env.cloudinary.apiSecret) {
     return;
   }
 
   try {
-    await cloudinary.uploader.destroy(publicId);
+    await cloudinary.uploader.destroy(publicId, { resource_type: "image" });
   } catch (error) {
-    console.warn("Cloudinary delete failed:", error);
+    console.warn("Cloudinary image delete failed:", error);
+  }
+}
+
+export async function deleteCloudinaryVideo(publicId: string): Promise<void> {
+  if (!publicId || !env.cloudinary.cloudName || !env.cloudinary.apiKey || !env.cloudinary.apiSecret) {
+    return;
+  }
+
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: "video" });
+  } catch (error) {
+    console.warn("Cloudinary video delete failed:", error);
   }
 }

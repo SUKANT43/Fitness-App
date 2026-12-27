@@ -21,6 +21,8 @@ import { VideoExportModal } from "./VideoExportModal";
 interface PhotoTimelinePlayerProps {
   visible: boolean;
   challengeId?: string;
+  challengeStartDate?: string;
+  challengeEndDate?: string;
   items: PhotoGalleryItem[];
   initialIndex?: number;
   challengeName: string;
@@ -34,6 +36,8 @@ const SPEED_OPTIONS = [0.1, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export function PhotoTimelinePlayer({
   visible,
   challengeId = "",
+  challengeStartDate,
+  challengeEndDate,
   items,
   initialIndex = 0,
   challengeName,
@@ -339,6 +343,8 @@ export function PhotoTimelinePlayer({
           visible={exportOpen}
           challengeId={challengeId}
           challengeName={challengeName}
+          challengeStartDate={challengeStartDate}
+          challengeEndDate={challengeEndDate}
           items={sortedItems}
           initialSpeedRate={speedRate}
           onClose={() => setExportOpen(false)}

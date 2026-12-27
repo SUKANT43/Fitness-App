@@ -21,6 +21,7 @@ import { ChallengeCalendar } from "../components/ChallengeCalendar";
 import { ChallengeCompletionChart } from "../components/ChallengeCompletionChart";
 import { Input } from "../components/Input";
 import { MultiImagePickerBox } from "../components/MultiImagePickerBox";
+import { MultiVideoPickerBox } from "../components/MultiVideoPickerBox";
 import { PhotoTimelinePlayer } from "../components/PhotoTimelinePlayer";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { StatusSelector } from "../components/StatusSelector";
@@ -74,6 +75,8 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
   const [pickedExerciseIds, setPickedExerciseIds] = useState<string[]>([]);
   const [existingPhotoUrls, setExistingPhotoUrls] = useState<string[]>([]);
   const [newPhotos, setNewPhotos] = useState<PickedImage[]>([]);
+  const [existingVideoUrls, setExistingVideoUrls] = useState<string[]>([]);
+  const [newVideos, setNewVideos] = useState<PickedImage[]>([]);
   const [savingLog, setSavingLog] = useState(false);
   const [deletingLog, setDeletingLog] = useState(false);
   const [timelineVisible, setTimelineVisible] = useState(false);
@@ -162,6 +165,7 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
         setNote(existing.note || "");
         setPickedExerciseIds(existing.exerciseIds || []);
         setExistingPhotoUrls(existing.photos || []);
+        setExistingVideoUrls(existing.videos || []);
       } else {
         setStatus("present");
         setWorkoutKind(fallbackKind);
@@ -170,8 +174,10 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
         setNote("");
         setPickedExerciseIds([]);
         setExistingPhotoUrls([]);
+        setExistingVideoUrls([]);
       }
       setNewPhotos([]);
+      setNewVideos([]);
     },
     []
   );
@@ -265,6 +271,8 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
         note: note.trim(),
         keepPhotoUrls: existingPhotoUrls,
         newPhotos,
+        keepVideoUrls: existingVideoUrls,
+        newVideos,
       });
       await loadDetail(false);
       Alert.alert("Saved!", `Check-in updated for ${formatShortDate(selectedDate)}.`);
@@ -665,6 +673,20 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
               }
             />
 
+            <MultiVideoPickerBox
+              label="Daily Log Videos (0 to 2)"
+              maxVideos={2}
+              existingUrls={existingVideoUrls}
+              newVideos={newVideos}
+              onRemoveExisting={(url) =>
+                setExistingVideoUrls((prev) => prev.filter((item) => item !== url))
+              }
+              onAddNew={(vid) => setNewVideos((prev) => [...prev, vid])}
+              onRemoveNew={(idx) =>
+                setNewVideos((prev) => prev.filter((_, i) => i !== idx))
+              }
+            />
+
             <Input
               label="Daily Note (optional)"
               placeholder="How did today's session feel?"
@@ -752,6 +774,8 @@ export function ChallengeDetailScreen({ navigation, route }: Props) {
       <PhotoTimelinePlayer
         visible={timelineVisible}
         challengeId={challenge.id}
+        challengeStartDate={challenge.startDate}
+        challengeEndDate={challenge.endDate}
         items={challenge.stats.photoGallery}
         initialIndex={timelineIndex}
         challengeName={challenge.name}

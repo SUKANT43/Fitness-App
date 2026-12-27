@@ -38,7 +38,8 @@
           "faceIDPermission": "Allow PulseFit to unlock the app using Face ID."
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-video"
     ],
     "extra": {
       "eas": {

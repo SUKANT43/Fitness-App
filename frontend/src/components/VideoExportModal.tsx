@@ -30,6 +30,8 @@ interface VideoExportModalProps {
   visible: boolean;
   challengeId: string;
   challengeName: string;
+  challengeStartDate?: string;
+  challengeEndDate?: string;
   items: PhotoGalleryItem[];
   initialSpeedRate: number;
   onClose: () => void;
@@ -41,6 +43,8 @@ export function VideoExportModal({
   visible,
   challengeId,
   challengeName,
+  challengeStartDate,
+  challengeEndDate,
   items,
   initialSpeedRate,
   onClose,
@@ -73,19 +77,20 @@ export function VideoExportModal({
   useEffect(() => {
     if (visible) {
       setSpeedRate(initialSpeedRate || 1);
-      const first = uniqueDates[0] || "";
-      const last = uniqueDates[uniqueDates.length - 1] || "";
+      // Default to Day 1 -> Finished Date of the challenge; missing days in between are automatically skipped
+      const first = challengeStartDate || uniqueDates[0] || "";
+      const last = challengeEndDate || uniqueDates[uniqueDates.length - 1] || "";
       setStartDate(first);
       setEndDate(last);
       setSelectedIds(sortedItems.map((i) => i.id));
       setValidationError("");
-      if (last) {
-        const d = parseDateString(last);
+      if (first) {
+        const d = parseDateString(first);
         setCalYear(d.getFullYear());
         setCalMonth(d.getMonth());
       }
     }
-  }, [visible, initialSpeedRate, uniqueDates, sortedItems]);
+  }, [visible, initialSpeedRate, challengeStartDate, challengeEndDate, uniqueDates, sortedItems]);
 
   const calCells = useMemo(() => {
     const days = getDaysInMonth(calYear, calMonth);
@@ -187,12 +192,12 @@ export function VideoExportModal({
 
   const applyAllDates = () => {
     setValidationError("");
-    const first = uniqueDates[0] || "";
-    const last = uniqueDates[uniqueDates.length - 1] || "";
+    const first = challengeStartDate || uniqueDates[0] || "";
+    const last = challengeEndDate || uniqueDates[uniqueDates.length - 1] || "";
     setStartDate(first);
     setEndDate(last);
-    if (last) {
-      const d = parseDateString(last);
+    if (first) {
+      const d = parseDateString(first);
       setCalYear(d.getFullYear());
       setCalMonth(d.getMonth());
     }

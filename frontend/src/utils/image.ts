@@ -15,6 +15,16 @@ function assetToPickedImage(asset: ImagePicker.ImagePickerAsset): PickedImage {
   return { uri, name, type };
 }
 
+function assetToPickedVideo(asset: ImagePicker.ImagePickerAsset): PickedImage {
+  const uri = asset.uri;
+  const fallbackExt = uri.split(".").pop()?.split("?")[0]?.toLowerCase() || "mp4";
+  const name = asset.fileName || `video-${Date.now()}.${fallbackExt}`;
+  const type =
+    asset.mimeType ||
+    (fallbackExt === "mov" ? "video/quicktime" : fallbackExt === "webm" ? "video/webm" : "video/mp4");
+  return { uri, name, type };
+}
+
 export async function pickImageFromLibrary(): Promise<PickedImage | null> {
   beginExternalActivity();
   try {
@@ -65,6 +75,60 @@ export async function pickImageFromCamera(): Promise<PickedImage | null> {
     }
 
     return assetToPickedImage(result.assets[0]);
+  } finally {
+    endExternalActivity(2500);
+  }
+}
+
+export async function pickVideoFromLibrary(): Promise<PickedImage | null> {
+  beginExternalActivity();
+  try {
+    if (Platform.OS !== "web") {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission needed", "Please allow media library access to upload videos.");
+        return null;
+      }
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"],
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets[0]) {
+      return null;
+    }
+
+    return assetToPickedVideo(result.assets[0]);
+  } finally {
+    endExternalActivity(2500);
+  }
+}
+
+export async function pickVideoFromCamera(): Promise<PickedImage | null> {
+  if (Platform.OS === "web") {
+    return pickVideoFromLibrary();
+  }
+
+  beginExternalActivity();
+  try {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Permission needed", "Please allow camera access to record a workout video.");
+      return null;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["videos"],
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets[0]) {
+      return null;
+    }
+
+    return assetToPickedVideo(result.assets[0]);
   } finally {
     endExternalActivity(2500);
   }

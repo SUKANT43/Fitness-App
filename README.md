@@ -60,16 +60,17 @@
   - Live frame metadata (`Added <Date • Time>`, log date, status badge, weight, note)
   - **Download / Export Video to Gallery** button with 3 filters:
     - **Speed / Time selection (`0.1×` – `10×`)**: exported video plays at the exact selected speed (e.g. `10×` = 0.1s/photo, `1×` = 1s/photo, `0.1×` = 10s/photo)
-    - **Date range filter** (`All`, `Last 7`, or custom `From → To` photo dates)
+    - **Calendar date range filter** — defaults from **Day 1 (`startDate`) to finished date (`endDate`)** of the challenge, automatically skipping any days in between with no photos (`All`, `Last 7`, or custom dates selectable anytime)
     - **Individual image selection** checklist (`Select all` / `Clear all`)
     - Renders H.264 **MP4** on the backend via **`ffmpeg-static`** in `web` mode (saved straight to Gallery/Photos via `expo-media-library`), renders **WebM** in-browser via Canvas + `MediaRecorder` in both modes, and saves selected ordered photos to a dedicated Gallery album in offline `local` mobile mode.
 
-### Image Viewer (Native Pinch-In / Pinch-Out Zoom)
+### Image & Video Viewers (Native Pinch-In / Pinch-Out Zoom)
 - Tap **any** photo across Exercises, Nutrition/Recipes, multi-image pickers, or the Challenge Timeline Player to open a full-screen zoom viewer.
+- Tap **any** video in Daily Logs (`0 to 2` workout videos per day, works in both `web` Cloudinary & `local` SQLite modes) to play it full-screen with **`expo-video`** controls AND zoom in/out.
 - Powered by **`react-native-gesture-handler`** + **`react-native-reanimated`** (`GestureHandlerRootView` inside `<Modal>`) for smooth 60fps two-finger **pinch-in & pinch-out**, single-finger **pan** while zoomed, **double-tap zoom** (`1× ↔ 2.5×`), and **`+` / `−` / `%` reset** controls (`100%–400%`) on **Android, iOS, and Web**.
 
-### Daily Logs (Full CRUD + Multi-Photo + Live Nutrition)
-- Log **Present / Absent / Rest**, daily **weight**, notes, and **0 to 4 daily progress photos** per day (each stamped with exact `addedAt` DateTime).
+### Daily Logs (Full CRUD + Multi-Photo & Videos + Live Nutrition)
+- Log **Present / Absent / Rest**, daily **weight**, notes, **0 to 4 daily progress photos**, and **0 to 2 daily workout videos** per day (each stamped with exact `addedAt` DateTime).
 - Dynamic **Workout Focus** chips (`Chest`, `Abs`, `Biceps`, etc.) and **multi-select group filter** for **Exercises Done** (including **Select all shown / Clear shown**).
 - Automatically displays that exact date's **Daily Nutrition summary** (total calories, protein, fiber, and meal names) pulled straight from your Nutrition logs — with a stack-pushed **+ Log Food / Edit in Nutrition** screen (`NutritionDetail`) so pressing Back returns directly to that Challenge's Daily Log.
 - Full **Create / Read / Update / Delete** for daily logs.
@@ -126,7 +127,7 @@ flowchart LR
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React Native `0.88`, Expo SDK `58`, TypeScript `strict`, NativeWind v4 (Tailwind CSS), React Navigation, `react-native-gesture-handler`, `react-native-reanimated`, `react-native-svg`, `expo-linear-gradient`, `expo-image-picker`, `expo-sqlite`, `expo-secure-store`, `expo-local-authentication`, `expo-crypto`, Axios |
+| **Frontend** | React Native `0.88`, Expo SDK `58`, TypeScript `strict`, NativeWind v4 (Tailwind CSS), React Navigation, `react-native-gesture-handler`, `react-native-reanimated`, `react-native-svg`, `expo-video`, `expo-media-library`, `expo-file-system`, `expo-linear-gradient`, `expo-image-picker`, `expo-sqlite`, `expo-secure-store`, `expo-local-authentication`, `expo-crypto`, Axios |
 | **Backend** | Express `5`, TypeScript `strict`, Mongoose (`MongoDB`), Nodemailer (`SMTP`), Cloudinary, Multer, JWT, `bcryptjs`, Zod, Helmet, CORS, Morgan, `tsx` |
 
 ---
@@ -156,7 +157,7 @@ Fitness-App/
 ├── frontend/                           # React Native (Expo SDK 58) + TypeScript
 │   ├── assets/                         # icon.png, android-icon-foreground.png, splash-icon.png, favicon.png
 │   ├── src/
-│   │   ├── components/                 # Charts, calendars, ImageViewerModal, PhotoTimelinePlayer, VideoExportModal, multi-image picker
+│   │   ├── components/                 # Charts, calendars, ImageViewerModal, VideoViewerModal, PhotoTimelinePlayer, VideoExportModal, pickers
 │   │   ├── constants/                  # env (web/local flag), fitness presets
 │   │   ├── context/                    # ThemeContext, AuthContext, AppLockContext
 │   │   ├── local/                      # SQLite schema & local repositories (db, auth, exercise, challenge, food)

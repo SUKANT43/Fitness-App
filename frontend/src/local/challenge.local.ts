@@ -41,6 +41,7 @@ interface DailyLogRow {
   exerciseIdsJson: string;
   weight: number | null;
   photosJson: string;
+  videosJson?: string;
   note: string;
   createdAt: string;
   updatedAt: string;
@@ -75,6 +76,7 @@ function parsePhotoItems(raw: string | null | undefined, fallbackIso: string): D
 function mapLog(row: DailyLogRow): DailyLog {
   const fallbackIso = row.updatedAt || row.createdAt || new Date().toISOString();
   const photoItems = parsePhotoItems(row.photosJson, fallbackIso);
+  const videoItems = parsePhotoItems(row.videosJson, fallbackIso);
   return {
     id: row.id,
     challengeId: row.challengeId,
@@ -86,6 +88,8 @@ function mapLog(row: DailyLogRow): DailyLog {
     weight: row.weight !== null && row.weight !== undefined ? Number(row.weight) : null,
     photos: photoItems.map((p) => p.url),
     photoItems,
+    videos: videoItems.map((v) => v.url),
+    videoItems,
     note: row.note || "",
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -336,11 +340,27 @@ export async function localSaveDailyLog(
   }));
   const nextPhotoItems = [...keptItems, ...addedItems].slice(0, 4);
 
+  const existingVideos = existing
+    ? parsePhotoItems(existing.videosJson, existing.updatedAt || existing.createdAt)
+    : [];
+  let keptVideos: DailyLogPhotoItem[];
+  if (payload.keepVideoUrls !== undefined) {
+    const keepVSet = new Set(payload.keepVideoUrls);
+    keptVideos = existingVideos.filter((item) => keepVSet.has(item.url));
+  } else {
+    keptVideos = existingVideos;
+  }
+  const addedVideos: DailyLogPhotoItem[] = (payload.newVideos || []).map((v, idx) => ({
+    url: v.uri,
+    addedAt: new Date(Date.now() + idx).toISOString(),
+  }));
+  const nextVideoItems = [...keptVideos, ...addedVideos].slice(0, 2);
+
   if (!existing) {
     const id = generateLocalId("log");
     await db.runAsync(
-      `INSERT INTO daily_logs (id, userId, challengeId, date, status, workoutKind, muscleGroupsJson, exerciseIdsJson, weight, photosJson, note, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO daily_logs (id, userId, challengeId, date, status, workoutKind, muscleGroupsJson, exerciseIdsJson, weight, photosJson, videosJson, note, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         userId,
@@ -352,6 +372,7 @@ export async function localSaveDailyLog(
         JSON.stringify(payload.exerciseIds || []),
         payload.weight ?? null,
         JSON.stringify(nextPhotoItems),
+        JSON.stringify(nextVideoItems),
         payload.note || "",
         now,
         now,
@@ -366,7 +387,7 @@ export async function localSaveDailyLog(
   }
 
   await db.runAsync(
-    `UPDATE daily_logs SET status = ?, workoutKind = ?, muscleGroupsJson = ?, exerciseIdsJson = ?, weight = ?, photosJson = ?, note = ?, updatedAt = ?
+    `UPDATE daily_logs SET status = ?, workoutKind = ?, muscleGroupsJson = ?, exerciseIdsJson = ?, weight = ?, photosJson = ?, videosJson = ?, note = ?, updatedAt = ?
      WHERE id = ? AND userId = ?`,
     [
       payload.status,
@@ -379,6 +400,7 @@ export async function localSaveDailyLog(
         : existing.exerciseIdsJson,
       payload.weight !== undefined ? payload.weight : existing.weight,
       JSON.stringify(nextPhotoItems),
+      JSON.stringify(nextVideoItems),
       payload.note ?? existing.note,
       now,
       existing.id,

@@ -38,6 +38,8 @@ export interface DailyLogPayload {
   note?: string;
   keepPhotoUrls?: string[];
   newPhotos?: PickedImage[];
+  keepVideoUrls?: string[];
+  newVideos?: PickedImage[];
 }
 
 export async function fetchChallenges(): Promise<Challenge[]> {
@@ -112,6 +114,12 @@ export async function saveDailyLog(
   }
   for (const img of payload.newPhotos || []) {
     appendImageToFormData(formData, "photos", img);
+  }
+  if (payload.keepVideoUrls !== undefined) {
+    formData.append("keepVideoUrls", JSON.stringify(payload.keepVideoUrls));
+  }
+  for (const vid of payload.newVideos || []) {
+    appendImageToFormData(formData, "videos", vid);
   }
 
   const { data } = await api.put<{ log: DailyLog }>(
