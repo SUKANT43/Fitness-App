@@ -23,6 +23,8 @@ export interface RangeCalendarPalette {
   accent: string;
   rangeBand: string;
   rangeText: string;
+  excludedBg: string;
+  excludedText: string;
 }
 
 const DARK_PALETTE: RangeCalendarPalette = {
@@ -35,6 +37,8 @@ const DARK_PALETTE: RangeCalendarPalette = {
   accent: "#10b981",
   rangeBand: "rgba(16,185,129,0.22)",
   rangeText: "#6ee7b7",
+  excludedBg: "rgba(244,63,94,0.22)",
+  excludedText: "#fda4af",
 };
 
 const LIGHT_PALETTE: RangeCalendarPalette = {
@@ -47,12 +51,17 @@ const LIGHT_PALETTE: RangeCalendarPalette = {
   accent: "#10b981",
   rangeBand: "#d1fae5",
   rangeText: "#047857",
+  excludedBg: "#ffe4e6",
+  excludedText: "#be123c",
 };
 
 interface RangeCalendarProps {
   startDate: string;
   endDate: string;
   onChangeRange: (startDate: string, endDate: string) => void;
+  /** Optional exclude/include toggle support for days between start & end */
+  excludedDates?: string[];
+  onToggleExcludeDate?: (date: string) => void;
   dotDates?: Set<string>;
   dark?: boolean;
   onResetAll?: () => void;
@@ -63,6 +72,8 @@ export function RangeCalendar({
   startDate,
   endDate,
   onChangeRange,
+  excludedDates = [],
+  onToggleExcludeDate,
   dotDates,
   dark = true,
   onResetAll,
@@ -70,6 +81,8 @@ export function RangeCalendar({
 }: RangeCalendarProps) {
   const palette = dark ? DARK_PALETTE : LIGHT_PALETTE;
   const today = getTodayString();
+  const supportsExclude = Boolean(onToggleExcludeDate);
+  const excludedSet = useMemo(() => new Set(excludedDates), [excludedDates]);
 
   const initialMonth = useMemo(() => {
     const ref = startDate || today;
@@ -79,7 +92,7 @@ export function RangeCalendar({
 
   const [year, setYear] = useState(initialMonth.year);
   const [month, setMonth] = useState(initialMonth.month);
-  const [activeField, setActiveField] = useState<"start" | "end">("start");
+  const [activeField, setActiveField] = useState<"start" | "end" | "skip">("start");
 
   const weeks = useMemo(() => {
     const totalDays = getDaysInMonth(year, month);
@@ -124,6 +137,16 @@ export function RangeCalendar({
   };
 
   const handleDayPress = (dateStr: string) => {
+    const effectiveEnd = endDate || startDate;
+
+    // Skip / toggle mode: include or exclude any day inside [startDate, effectiveEnd]
+    if (activeField === "skip" && onToggleExcludeDate) {
+      if (startDate && effectiveEnd && dateStr >= startDate && dateStr <= effectiveEnd) {
+        onToggleExcludeDate(dateStr);
+      }
+      return;
+    }
+
     if (!startDate) {
       onChangeRange(dateStr, dateStr);
       setActiveField("end");
@@ -136,28 +159,38 @@ export function RangeCalendar({
       setActiveField("end");
     } else {
       if (dateStr < startDate) {
-        // Smoothly swap if user taps before start date
         onChangeRange(dateStr, startDate);
         setActiveField("start");
       } else {
         onChangeRange(startDate, dateStr);
-        setActiveField("start");
+        setActiveField(supportsExclude ? "skip" : "start");
       }
     }
   };
 
-  const totalSelectedDays =
-    startDate && endDate ? diffDaysInclusive(startDate, endDate) : startDate ? 1 : 0;
+  const effectiveEnd = endDate || startDate;
+  const totalRangeDays =
+    startDate && effectiveEnd ? diffDaysInclusive(startDate, effectiveEnd) : startDate ? 1 : 0;
 
-  const photosInRange = useMemo(() => {
-    if (!dotDates || !startDate) return null;
-    const effectiveEnd = endDate || startDate;
+  const excludedInRangeCount = useMemo(() => {
+    if (!startDate || !effectiveEnd) return 0;
     let count = 0;
-    dotDates.forEach((d) => {
+    excludedSet.forEach((d) => {
       if (d >= startDate && d <= effectiveEnd) count += 1;
     });
     return count;
-  }, [dotDates, startDate, endDate]);
+  }, [excludedSet, startDate, effectiveEnd]);
+
+  const includedDaysCount = Math.max(0, totalRangeDays - excludedInRangeCount);
+
+  const photosInIncludedRange = useMemo(() => {
+    if (!dotDates || !startDate) return null;
+    let count = 0;
+    dotDates.forEach((d) => {
+      if (d >= startDate && d <= effectiveEnd && !excludedSet.has(d)) count += 1;
+    });
+    return count;
+  }, [dotDates, startDate, effectiveEnd, excludedSet]);
 
   return (
     <View
@@ -166,7 +199,7 @@ export function RangeCalendar({
         { backgroundColor: palette.bg, borderColor: palette.border },
       ]}
     >
-      {/* Explicit Start / End Date Pill Selector */}
+      {/* Explicit Mode Selector Pills: Start / End / Skip (Include/Exclude) */}
       <View style={styles.fieldRow}>
         <TouchableOpacity
           activeOpacity={0.85}
@@ -192,20 +225,18 @@ export function RangeCalendar({
               },
             ]}
           >
-            Start Date
+            Start
           </Text>
-          <Text style={[styles.fieldValue, { color: palette.text }]}>
-            {startDate ? formatShortDate(startDate) : "Select"}
+          <Text style={[styles.fieldValue, { color: palette.text }]} numberOfLines={1}>
+            {startDate ? formatShortDate(startDate) : "Pick"}
           </Text>
         </TouchableOpacity>
-
-        <Ionicons name="arrow-forward" size={16} color={palette.textSubtle} />
 
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => {
             setActiveField("end");
-            jumpToMonthOf(endDate || startDate);
+            jumpToMonthOf(effectiveEnd);
           }}
           style={[
             styles.fieldPill,
@@ -225,19 +256,60 @@ export function RangeCalendar({
               },
             ]}
           >
-            End Date
+            End
           </Text>
-          <Text style={[styles.fieldValue, { color: palette.text }]}>
-            {endDate ? formatShortDate(endDate) : "Select"}
+          <Text style={[styles.fieldValue, { color: palette.text }]} numberOfLines={1}>
+            {effectiveEnd ? formatShortDate(effectiveEnd) : "Pick"}
           </Text>
         </TouchableOpacity>
+
+        {supportsExclude ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setActiveField("skip")}
+            style={[
+              styles.fieldPill,
+              {
+                backgroundColor:
+                  activeField === "skip" ? palette.excludedBg : palette.surface,
+                borderColor:
+                  activeField === "skip" ? "#f43f5e" : palette.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.fieldLabel,
+                {
+                  color:
+                    activeField === "skip" ? "#fb7185" : palette.textSubtle,
+                },
+              ]}
+            >
+              Skip
+            </Text>
+            <Text
+              style={[
+                styles.fieldValue,
+                {
+                  color:
+                    activeField === "skip" ? palette.excludedText : palette.text,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {excludedInRangeCount > 0 ? `${excludedInRangeCount} off` : "Toggle"}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Duration & quick presets */}
       <View style={styles.metaBar}>
         <Text style={[styles.durationText, { color: palette.textMuted }]}>
-          {totalSelectedDays} {totalSelectedDays === 1 ? "day" : "days"} selected
-          {photosInRange !== null ? ` • ${photosInRange} with photos` : ""}
+          {includedDaysCount} included
+          {excludedInRangeCount > 0 ? ` • ${excludedInRangeCount} skipped` : ""}
+          {photosInIncludedRange !== null ? ` • ${photosInIncludedRange} w/ photos` : ""}
         </Text>
         <View style={styles.presetRow}>
           {presets?.map((p) => (
@@ -326,7 +398,7 @@ export function RangeCalendar({
         ))}
       </View>
 
-      {/* Explicit 7-column week rows — never wraps on any screen width */}
+      {/* Explicit 7-column week rows */}
       <View style={{ gap: 2 }}>
         {weeks.map((week, wIdx) => (
           <View key={`week-${wIdx}`} style={styles.weekRow}>
@@ -335,7 +407,6 @@ export function RangeCalendar({
                 return <View key={`empty-${wIdx}-${dIdx}`} style={styles.dayCell} />;
               }
 
-              const effectiveEnd = endDate || startDate;
               const isStart = Boolean(startDate && dateStr === startDate);
               const isEnd = Boolean(effectiveEnd && dateStr === effectiveEnd);
               const isSingleDay = isStart && isEnd;
@@ -343,6 +414,8 @@ export function RangeCalendar({
                 Boolean(startDate && effectiveEnd) &&
                 dateStr > startDate &&
                 dateStr < effectiveEnd;
+              const isInsideInclusive = isStart || isEnd || inRange;
+              const isExcluded = isInsideInclusive && excludedSet.has(dateStr);
               const isToday = dateStr === today;
               const hasDot = Boolean(dotDates?.has(dateStr));
               const dayNum = Number(dateStr.slice(8, 10));
@@ -352,14 +425,22 @@ export function RangeCalendar({
                   key={dateStr}
                   activeOpacity={0.7}
                   onPress={() => handleDayPress(dateStr)}
-                  style={styles.dayCell}
+                  disabled={activeField === "skip" && !isInsideInclusive}
+                  style={[
+                    styles.dayCell,
+                    activeField === "skip" && !isInsideInclusive && { opacity: 0.3 },
+                  ]}
                 >
                   {/* Seamless connected range ribbon */}
-                  {!isSingleDay && (inRange || isStart || isEnd) ? (
+                  {!isSingleDay && isInsideInclusive ? (
                     <View
                       style={[
                         styles.bandBase,
-                        { backgroundColor: palette.rangeBand },
+                        {
+                          backgroundColor: isExcluded
+                            ? palette.excludedBg
+                            : palette.rangeBand,
+                        },
                         isStart && styles.bandRightHalf,
                         isEnd && styles.bandLeftHalf,
                       ]}
@@ -369,10 +450,18 @@ export function RangeCalendar({
                   <View
                     style={[
                       styles.dayCircle,
-                      (isStart || isEnd) && { backgroundColor: palette.accent },
+                      (isStart || isEnd) &&
+                        !isExcluded && { backgroundColor: palette.accent },
+                      isExcluded && {
+                        backgroundColor: palette.excludedBg,
+                        borderWidth: 1,
+                        borderColor: "#f43f5e",
+                        borderStyle: "dashed",
+                      },
                       isToday &&
                         !isStart &&
-                        !isEnd && {
+                        !isEnd &&
+                        !isExcluded && {
                           borderWidth: 1.5,
                           borderColor: palette.accent,
                         },
@@ -384,13 +473,21 @@ export function RangeCalendar({
                         { color: palette.text },
                         dotDates &&
                           !hasDot &&
-                          !isStart &&
-                          !isEnd &&
-                          !inRange && { color: palette.textSubtle },
-                        inRange && { color: palette.rangeText, fontWeight: "700" },
-                        (isStart || isEnd) && {
-                          color: "#ffffff",
-                          fontWeight: "800",
+                          !isInsideInclusive && { color: palette.textSubtle },
+                        inRange &&
+                          !isExcluded && {
+                            color: palette.rangeText,
+                            fontWeight: "700",
+                          },
+                        (isStart || isEnd) &&
+                          !isExcluded && {
+                            color: "#ffffff",
+                            fontWeight: "800",
+                          },
+                        isExcluded && {
+                          color: palette.excludedText,
+                          textDecorationLine: "line-through",
+                          fontWeight: "700",
                         },
                       ]}
                     >
@@ -401,8 +498,11 @@ export function RangeCalendar({
                         style={[
                           styles.dot,
                           {
-                            backgroundColor:
-                              isStart || isEnd ? "#ffffff" : palette.accent,
+                            backgroundColor: isExcluded
+                              ? "#f43f5e"
+                              : isStart || isEnd
+                              ? "#ffffff"
+                              : palette.accent,
                           },
                         ]}
                       />
@@ -416,11 +516,20 @@ export function RangeCalendar({
       </View>
 
       <Text style={[styles.hint, { color: palette.textSubtle }]}>
-        Tap any day to set the{" "}
-        <Text style={{ color: palette.accent, fontWeight: "700" }}>
-          {activeField === "start" ? "Start Date" : "End Date"}
-        </Text>
-        {dotDates ? " • Green dot = photo logged" : ""}
+        {activeField === "skip" ? (
+          <>
+            Tap any highlighted day to{" "}
+            <Text style={{ color: "#fb7185", fontWeight: "700" }}>exclude / include</Text>
+          </>
+        ) : (
+          <>
+            Tap any day to set{" "}
+            <Text style={{ color: palette.accent, fontWeight: "700" }}>
+              {activeField === "start" ? "Start Date" : "End Date"}
+            </Text>
+            {supportsExclude ? " • Tap Skip to toggle days" : ""}
+          </>
+        )}
       </Text>
     </View>
   );
@@ -436,23 +545,23 @@ const styles = StyleSheet.create({
   fieldRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
   fieldPill: {
     flex: 1,
     borderRadius: 14,
     borderWidth: 1.5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   fieldLabel: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
   fieldValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
     marginTop: 1,
   },

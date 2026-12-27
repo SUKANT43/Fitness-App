@@ -59,6 +59,7 @@ export function VideoExportModal({
   const [speedRate, setSpeedRate] = useState<number>(initialSpeedRate || 1);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
+  const [excludedDates, setExcludedDates] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string>("");
   const [exporting, setExporting] = useState(false);
@@ -71,22 +72,32 @@ export function VideoExportModal({
       const last = challengeEndDate || uniqueDates[uniqueDates.length - 1] || "";
       setStartDate(first);
       setEndDate(last);
+      setExcludedDates([]);
       setSelectedIds(sortedItems.map((i) => i.id));
       setValidationError("");
     }
   }, [visible, initialSpeedRate, challengeStartDate, challengeEndDate, uniqueDates, sortedItems]);
 
   const effectiveEnd = endDate || startDate;
+  const excludedSet = useMemo(() => new Set(excludedDates), [excludedDates]);
 
   const dateFilteredItems = useMemo(
     () =>
       sortedItems.filter((item) => {
         if (startDate && item.date < startDate) return false;
         if (effectiveEnd && item.date > effectiveEnd) return false;
+        if (excludedSet.has(item.date)) return false;
         return true;
       }),
-    [sortedItems, startDate, effectiveEnd]
+    [sortedItems, startDate, effectiveEnd, excludedSet]
   );
+
+  const toggleExcludeDate = (date: string) => {
+    setValidationError("");
+    setExcludedDates((prev) =>
+      prev.includes(date) ? prev.filter((d) => d !== date) : [...prev, date]
+    );
+  };
 
   const finalFrames = useMemo(
     () => dateFilteredItems.filter((item) => selectedIds.includes(item.id)),
@@ -118,6 +129,7 @@ export function VideoExportModal({
 
   const applyLast7 = () => {
     setValidationError("");
+    setExcludedDates([]);
     if (uniqueDates.length === 0) return;
     const end = uniqueDates[uniqueDates.length - 1];
     const startIdx = Math.max(0, uniqueDates.length - 7);
@@ -127,6 +139,7 @@ export function VideoExportModal({
 
   const applyAllDates = () => {
     setValidationError("");
+    setExcludedDates([]);
     setStartDate(challengeStartDate || uniqueDates[0] || "");
     setEndDate(challengeEndDate || uniqueDates[uniqueDates.length - 1] || "");
   };
@@ -238,9 +251,9 @@ export function VideoExportModal({
               </ScrollView>
             </View>
 
-            {/* 2. World-Class Calendar Range Picker */}
+            {/* 2. World-Class Calendar Range Picker with Include/Exclude Days */}
             <View style={styles.section}>
-              <Text style={styles.label}>Select Dates (Calendar)</Text>
+              <Text style={styles.label}>Select Dates (Include / Exclude)</Text>
               <RangeCalendar
                 startDate={startDate}
                 endDate={effectiveEnd}
@@ -248,7 +261,10 @@ export function VideoExportModal({
                   setValidationError("");
                   setStartDate(s);
                   setEndDate(e);
+                  setExcludedDates((prev) => prev.filter((d) => d >= s && d <= e));
                 }}
+                excludedDates={excludedDates}
+                onToggleExcludeDate={toggleExcludeDate}
                 dotDates={photoDateSet}
                 dark
                 presets={[{ label: "Last 7", onPress: applyLast7 }]}
