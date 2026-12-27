@@ -15,7 +15,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ENV } from "../constants/env";
 import type { PhotoGalleryItem } from "../types";
-import { formatShortDate } from "../utils/date";
+import {
+  formatMonthYear,
+  formatShortDate,
+  getDaysInMonth,
+  getFirstWeekdayOfMonth,
+  parseDateString,
+  toDateString,
+  WEEKDAYS_SHORT,
+} from "../utils/date";
 import { exportTimelineToGallery } from "../utils/videoExport";
 
 interface VideoExportModalProps {
@@ -49,30 +57,91 @@ export function VideoExportModal({
     () => Array.from(new Set(sortedItems.map((i) => i.date))).sort(),
     [sortedItems]
   );
+  const photoDateSet = useMemo(() => new Set(uniqueDates), [uniqueDates]);
 
   const [speedRate, setSpeedRate] = useState<number>(initialSpeedRate || 1);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [validationError, setValidationError] = useState<string>("");
   const [exporting, setExporting] = useState(false);
+
+  const now = new Date();
+  const [calYear, setCalYear] = useState(now.getFullYear());
+  const [calMonth, setCalMonth] = useState(now.getMonth());
 
   useEffect(() => {
     if (visible) {
       setSpeedRate(initialSpeedRate || 1);
-      setStartDate(uniqueDates[0] || "");
-      setEndDate(uniqueDates[uniqueDates.length - 1] || "");
+      const first = uniqueDates[0] || "";
+      const last = uniqueDates[uniqueDates.length - 1] || "";
+      setStartDate(first);
+      setEndDate(last);
       setSelectedIds(sortedItems.map((i) => i.id));
+      setValidationError("");
+      if (last) {
+        const d = parseDateString(last);
+        setCalYear(d.getFullYear());
+        setCalMonth(d.getMonth());
+      }
     }
   }, [visible, initialSpeedRate, uniqueDates, sortedItems]);
+
+  const calCells = useMemo(() => {
+    const days = getDaysInMonth(calYear, calMonth);
+    const firstDay = getFirstWeekdayOfMonth(calYear, calMonth);
+    const arr: (string | null)[] = [];
+    for (let i = 0; i < firstDay; i += 1) arr.push(null);
+    for (let d = 1; d <= days; d += 1) {
+      arr.push(toDateString(new Date(calYear, calMonth, d)));
+    }
+    return arr;
+  }, [calYear, calMonth]);
+
+  const prevMonth = () => {
+    if (calMonth === 0) {
+      setCalYear((y) => y - 1);
+      setCalMonth(11);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (calMonth === 11) {
+      setCalYear((y) => y + 1);
+      setCalMonth(0);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  };
+
+  const handlePressCalendarDay = (dateStr: string) => {
+    setValidationError("");
+    if (!startDate || (startDate && endDate)) {
+      setStartDate(dateStr);
+      setEndDate("");
+      return;
+    }
+    if (dateStr < startDate) {
+      setStartDate(dateStr);
+      setEndDate(startDate);
+    } else {
+      setStartDate(startDate);
+      setEndDate(dateStr);
+    }
+  };
+
+  const effectiveEnd = endDate || startDate;
 
   const dateFilteredItems = useMemo(
     () =>
       sortedItems.filter((item) => {
         if (startDate && item.date < startDate) return false;
-        if (endDate && item.date > endDate) return false;
+        if (effectiveEnd && item.date > effectiveEnd) return false;
         return true;
       }),
-    [sortedItems, startDate, endDate]
+    [sortedItems, startDate, effectiveEnd]
   );
 
   const finalFrames = useMemo(
@@ -81,6 +150,7 @@ export function VideoExportModal({
   );
 
   const toggleItem = (id: string) => {
+    setValidationError("");
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -91,6 +161,7 @@ export function VideoExportModal({
     dateFilteredItems.every((i) => selectedIds.includes(i.id));
 
   const toggleAllFiltered = () => {
+    setValidationError("");
     if (allFilteredSelected) {
       const set = new Set(dateFilteredItems.map((i) => i.id));
       setSelectedIds((prev) => prev.filter((id) => !set.has(id)));
@@ -102,16 +173,29 @@ export function VideoExportModal({
   };
 
   const applyLast7 = () => {
+    setValidationError("");
     if (uniqueDates.length === 0) return;
     const end = uniqueDates[uniqueDates.length - 1];
     const startIdx = Math.max(0, uniqueDates.length - 7);
-    setStartDate(uniqueDates[startIdx]);
+    const start = uniqueDates[startIdx];
+    setStartDate(start);
     setEndDate(end);
+    const d = parseDateString(end);
+    setCalYear(d.getFullYear());
+    setCalMonth(d.getMonth());
   };
 
   const applyAllDates = () => {
-    setStartDate(uniqueDates[0] || "");
-    setEndDate(uniqueDates[uniqueDates.length - 1] || "");
+    setValidationError("");
+    const first = uniqueDates[0] || "";
+    const last = uniqueDates[uniqueDates.length - 1] || "";
+    setStartDate(first);
+    setEndDate(last);
+    if (last) {
+      const d = parseDateString(last);
+      setCalYear(d.getFullYear());
+      setCalMonth(d.getMonth());
+    }
   };
 
   const estDurationSec = Number(
@@ -119,10 +203,28 @@ export function VideoExportModal({
   );
 
   const handleExport = async () => {
-    if (finalFrames.length === 0) {
-      Alert.alert("No photos selected", "Select at least one photo to download.");
+    setValidationError("");
+    if (!Number.isFinite(speedRate) || speedRate < 0.1 || speedRate > 10) {
+      setValidationError("Playback speed must be between 0.1× and 10×.");
       return;
     }
+    if (!startDate) {
+      setValidationError("Please pick a start date on the calendar.");
+      return;
+    }
+    if (endDate && endDate < startDate) {
+      setValidationError("End date must be on or after the start date.");
+      return;
+    }
+    if (dateFilteredItems.length === 0) {
+      setValidationError("No photos found in the selected calendar date range.");
+      return;
+    }
+    if (finalFrames.length === 0) {
+      setValidationError("Select at least one photo to download.");
+      return;
+    }
+
     setExporting(true);
     try {
       const res = await exportTimelineToGallery({
@@ -131,7 +233,7 @@ export function VideoExportModal({
         frames: finalFrames,
         speedRate,
         startDate: startDate || undefined,
-        endDate: endDate || undefined,
+        endDate: effectiveEnd || undefined,
       });
       Alert.alert(res.kind === "video" ? "Saved to Gallery!" : "Saved to Album!", res.message);
       onClose();
@@ -157,7 +259,7 @@ export function VideoExportModal({
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Download Timeline Video</Text>
               <Text style={styles.subtitle}>
-                Filter by speed, dates & images • Ordered by adding time
+                Filter by speed, calendar dates & images
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -166,6 +268,13 @@ export function VideoExportModal({
           </View>
 
           <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
+            {validationError ? (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={16} color="#fb7185" />
+                <Text style={styles.errorText}>{validationError}</Text>
+              </View>
+            ) : null}
+
             {/* 1. Speed / Time Selection */}
             <View style={styles.section}>
               <View style={styles.rowBetween}>
@@ -196,10 +305,10 @@ export function VideoExportModal({
               </ScrollView>
             </View>
 
-            {/* 2. Date Selection */}
+            {/* 2. Calendar Date Range Selection */}
             <View style={styles.section}>
               <View style={styles.rowBetween}>
-                <Text style={styles.label}>Date Range Filter</Text>
+                <Text style={styles.label}>Select Dates (Calendar)</Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <TouchableOpacity onPress={applyAllDates} style={styles.linkPill}>
                     <Text style={styles.linkText}>All</Text>
@@ -210,55 +319,88 @@ export function VideoExportModal({
                 </View>
               </View>
 
-              <Text style={styles.subLabel}>From Date:</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 6 }}
-              >
-                {uniqueDates.map((d) => {
-                  const active = startDate === d;
-                  return (
-                    <TouchableOpacity
-                      key={`from-${d}`}
-                      onPress={() => {
-                        setStartDate(d);
-                        if (endDate && d > endDate) setEndDate(d);
-                      }}
-                      style={[styles.chip, active && styles.chipIndigo]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {formatShortDate(d)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <View style={styles.calBox}>
+                <View style={styles.calHeader}>
+                  <TouchableOpacity onPress={prevMonth} style={styles.calNavBtn}>
+                    <Ionicons name="chevron-back" size={16} color="#f8fafc" />
+                  </TouchableOpacity>
+                  <View style={{ alignItems: "center" }}>
+                    <Text style={styles.calMonthTitle}>
+                      {formatMonthYear(calYear, calMonth)}
+                    </Text>
+                    <Text style={styles.calRangeHint}>
+                      {startDate && endDate
+                        ? `${formatShortDate(startDate)} → ${formatShortDate(endDate)}`
+                        : startDate
+                        ? `${formatShortDate(startDate)} (tap end date or export single day)`
+                        : "Tap start date"}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={nextMonth} style={styles.calNavBtn}>
+                    <Ionicons name="chevron-forward" size={16} color="#f8fafc" />
+                  </TouchableOpacity>
+                </View>
 
-              <Text style={[styles.subLabel, { marginTop: 4 }]}>To Date:</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 6 }}
-              >
-                {uniqueDates.map((d) => {
-                  const active = endDate === d;
-                  return (
-                    <TouchableOpacity
-                      key={`to-${d}`}
-                      onPress={() => {
-                        setEndDate(d);
-                        if (startDate && d < startDate) setStartDate(d);
-                      }}
-                      style={[styles.chip, active && styles.chipIndigo]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {formatShortDate(d)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                <View style={styles.weekRow}>
+                  {WEEKDAYS_SHORT.map((day) => (
+                    <Text key={day} style={styles.weekLabel}>
+                      {day}
+                    </Text>
+                  ))}
+                </View>
+
+                <View style={styles.calGrid}>
+                  {calCells.map((dateStr, idx) => {
+                    if (!dateStr) {
+                      return <View key={`empty-${idx}`} style={styles.calCell} />;
+                    }
+                    const isStart = dateStr === startDate;
+                    const isEnd = dateStr === endDate;
+                    const inRange =
+                      Boolean(startDate && endDate) &&
+                      dateStr > startDate &&
+                      dateStr < endDate;
+                    const hasPhoto = photoDateSet.has(dateStr);
+                    const dayNum = Number(dateStr.slice(8, 10));
+
+                    return (
+                      <TouchableOpacity
+                        key={dateStr}
+                        onPress={() => handlePressCalendarDay(dateStr)}
+                        activeOpacity={0.75}
+                        style={styles.calCell}
+                      >
+                        <View
+                          style={[
+                            styles.dayCircle,
+                            inRange && styles.dayInRange,
+                            (isStart || isEnd) && styles.dayEndpoint,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.dayText,
+                              !hasPhoto && !isStart && !isEnd && !inRange && { color: "#64748b" },
+                              (isStart || isEnd) && { color: "#ffffff", fontWeight: "800" },
+                              inRange && { color: "#6ee7b7" },
+                            ]}
+                          >
+                            {dayNum}
+                          </Text>
+                          {hasPhoto ? (
+                            <View
+                              style={[
+                                styles.photoDot,
+                                (isStart || isEnd) && { backgroundColor: "#ffffff" },
+                              ]}
+                            />
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
             </View>
 
             {/* 3. Individual Image Selection */}
@@ -274,43 +416,49 @@ export function VideoExportModal({
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.grid}>
-                {dateFilteredItems.map((item) => {
-                  const checked = selectedIds.includes(item.id);
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      activeOpacity={0.85}
-                      onPress={() => toggleItem(item.id)}
-                      style={[
-                        styles.thumbWrap,
-                        checked && styles.thumbSelected,
-                      ]}
-                    >
-                      <Image
-                        source={{ uri: item.photoUrl }}
-                        style={styles.thumbImg}
-                        resizeMode="cover"
-                      />
-                      <View
-                        style={[
-                          styles.checkCircle,
-                          checked ? styles.checkOn : styles.checkOff,
-                        ]}
+              {dateFilteredItems.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <Ionicons name="images-outline" size={22} color="#64748b" />
+                  <Text style={styles.emptyText}>
+                    No photos logged in this date range. Dates with a green dot have photos.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.grid}>
+                  {dateFilteredItems.map((item) => {
+                    const checked = selectedIds.includes(item.id);
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        activeOpacity={0.85}
+                        onPress={() => toggleItem(item.id)}
+                        style={[styles.thumbWrap, checked && styles.thumbSelected]}
                       >
-                        {checked ? (
-                          <Ionicons name="checkmark" size={13} color="#ffffff" />
-                        ) : null}
-                      </View>
-                      <View style={styles.dateTag}>
-                        <Text style={styles.dateTagText}>
-                          {formatShortDate(item.date)}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        <Image
+                          source={{ uri: item.photoUrl }}
+                          style={styles.thumbImg}
+                          resizeMode="cover"
+                        />
+                        <View
+                          style={[
+                            styles.checkCircle,
+                            checked ? styles.checkOn : styles.checkOff,
+                          ]}
+                        >
+                          {checked ? (
+                            <Ionicons name="checkmark" size={13} color="#ffffff" />
+                          ) : null}
+                        </View>
+                        <View style={styles.dateTag}>
+                          <Text style={styles.dateTagText}>
+                            {formatShortDate(item.date)}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
 
             {/* Summary Preview */}
@@ -334,12 +482,9 @@ export function VideoExportModal({
 
           <TouchableOpacity
             onPress={handleExport}
-            disabled={exporting || finalFrames.length === 0}
+            disabled={exporting}
             activeOpacity={0.85}
-            style={[
-              styles.exportBtn,
-              (exporting || finalFrames.length === 0) && { opacity: 0.5 },
-            ]}
+            style={[styles.exportBtn, exporting && { opacity: 0.6 }]}
           >
             {exporting ? (
               <ActivityIndicator color="#ffffff" size="small" />
@@ -365,7 +510,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    maxHeight: "90%",
+    maxHeight: "92%",
     backgroundColor: "#0f172a",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -397,6 +542,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(244,63,94,0.16)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  errorText: {
+    flex: 1,
+    color: "#fda4af",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   section: {
     gap: 8,
   },
@@ -411,11 +571,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
-  },
-  subLabel: {
-    color: "#94a3b8",
-    fontSize: 11,
-    fontWeight: "600",
   },
   badgeText: {
     color: "#34d399",
@@ -433,10 +588,6 @@ const styles = StyleSheet.create({
   chipActive: {
     backgroundColor: "#10b981",
     borderColor: "#10b981",
-  },
-  chipIndigo: {
-    backgroundColor: "#6366f1",
-    borderColor: "#6366f1",
   },
   chipText: {
     color: "#cbd5e1",
@@ -456,6 +607,100 @@ const styles = StyleSheet.create({
     color: "#a5b4fc",
     fontSize: 11,
     fontWeight: "700",
+  },
+  calBox: {
+    backgroundColor: "#1e293b",
+    borderRadius: 18,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#334155",
+  },
+  calHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  calNavBtn: {
+    height: 30,
+    width: 30,
+    borderRadius: 15,
+    backgroundColor: "#0f172a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calMonthTitle: {
+    color: "#f8fafc",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  calRangeHint: {
+    color: "#94a3b8",
+    fontSize: 10,
+    marginTop: 1,
+  },
+  weekRow: {
+    flexDirection: "row",
+    marginBottom: 4,
+  },
+  weekLabel: {
+    flex: 1,
+    textAlign: "center",
+    color: "#64748b",
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  calGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  calCell: {
+    width: "14.285%",
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayCircle: {
+    height: 32,
+    width: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayInRange: {
+    backgroundColor: "rgba(16,185,129,0.22)",
+  },
+  dayEndpoint: {
+    backgroundColor: "#10b981",
+  },
+  dayText: {
+    color: "#f8fafc",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  photoDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#10b981",
+    marginTop: 1,
+  },
+  emptyBox: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 18,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "#334155",
+    backgroundColor: "#1e293b",
+  },
+  emptyText: {
+    color: "#94a3b8",
+    fontSize: 12,
+    textAlign: "center",
   },
   grid: {
     flexDirection: "row",
